@@ -1,6 +1,11 @@
 import { prisma } from "../../lib/prisma";
 
 const PERIOD_CONFIG = {
+  all_time: {
+    label: "All Time",
+    compareLabel: "All Time",
+    days: null,
+  },
   last_30_days: {
     label: "Last 30 Days",
     compareLabel: "Past 30 Days",
@@ -44,6 +49,13 @@ function addDays(date, days) {
 
 function getCurrentPeriodRange(period, now = new Date()) {
   const today = startOfDay(now);
+
+  if (period === "all_time") {
+    return {
+      start: new Date(0),
+      end: addDays(today, 1),
+    };
+  }
 
   if (period === "this_year") {
     return {
@@ -103,9 +115,7 @@ function getInitials(name) {
     .toUpperCase();
 }
 
-function getPlatformFee(amount) {
-  return Number((Number(amount || 0) * 0.15).toFixed(2));
-}
+function getPlatformFee(payment) { return Number(payment.earnings?.commission_amount || 0); }
 
 function mapPaymentStatus(status) {
   if (status === "completed") {
@@ -123,6 +133,7 @@ function mapPaymentStatus(status) {
   if (status === "refunded") {
     return { key: "refunded", label: "Refunded" };
   }
+  if (status === "chargeback") return { key: "chargeback", label: "Chargeback" };
 
   return {
     key: String(status || "unknown").toLowerCase(),
@@ -137,8 +148,8 @@ function mapTransaction(payment) {
   const ownerName = formatPerson(owner);
   const sitterName = formatPerson(sitter);
   const amount = Number(payment.amount || 0);
-  const platformFee = getPlatformFee(amount);
-  const netAmount = Number((amount - platformFee).toFixed(2));
+  const platformFee = getPlatformFee(payment);
+  const netAmount = Number(payment.earnings?.sitter_amount || 0) - Number(payment.earnings?.earning_adjustment || 0);
   const status = mapPaymentStatus(payment.status);
 
   return {
@@ -166,40 +177,6 @@ function mapTransaction(payment) {
   };
 }
 
-function aggregate(payments) {
-  return payments.reduce(
-    (totals, payment) => {
-      const amount = Number(payment.amount || 0);
-      const platformFee = getPlatformFee(amount);
-      totals.totalVolume += amount;
-      totals.platformFees += platformFee;
-
-      if (payment.status === "completed") {
-        totals.successfulPayouts += amount - platformFee;
-        totals.successfulCount += 1;
-      }
-
-      if (payment.status === "pending") {
-        totals.pendingCount += 1;
-      }
-
-      if (payment.status === "refunded") {
-        totals.refundedCount += 1;
-      }
-
-      return totals;
-    },
-    {
-      totalVolume: 0,
-      platformFees: 0,
-      successfulPayouts: 0,
-      successfulCount: 0,
-      pendingCount: 0,
-      refundedCount: 0,
-    }
-  );
-}
-
 function trendPercent(current, previous) {
   if (!previous) {
     return null;
@@ -208,27 +185,40 @@ function trendPercent(current, previous) {
   return ((current - previous) / previous) * 100;
 }
 
-async function loadPaymentsForRange(start, end) {
+async function loadPaymentsForRange(start, end, options = {}) {
+  const page = options.page;
+  const pageSize = 12;
+  const statusMap = { paid: "completed", pending: "pending", failed: "failed", refunded: "refunded", chargeback: "chargeback" };
+  const status = options.status && options.status !== "all" ? statusMap[options.status] : null;
+  if (options.status && options.status !== "all" && !status) throw new Error("Invalid transaction status filter.");
+  const service = typeof options.service === "string" && options.service !== "all"
+    ? options.service.trim().slice(0, 100)
+    : "";
+  const where = {
+    payment_date: { gte: start, lt: end },
+    ...(status ? { status } : {}),
+    ...(service ? { booking: { service_type: { name: service } } } : {}),
+  };
   return prisma.payment.findMany({
-    where: {
-      payment_date: {
-        gte: start,
-        lt: end,
-      },
-    },
+    where,
     orderBy: {
       payment_date: "desc",
     },
-    include: {
+    ...(Number.isInteger(page) ? { skip: (page - 1) * pageSize, take: pageSize } : {}),
+    select: {
+      payment_id: true, payment_date: true, amount: true, status: true,
+      payment_method: true, invoice_number: true, transaction_ref: true,
+      earnings: { select: { commission_amount: true, sitter_amount: true, earning_adjustment: true, payout: { where: { status: "COMPLETED" }, select: { amount: true, status: true } } } },
       booking: {
-        include: {
+        select: {
+          booking_id: true, status: true,
           service_type: {
             select: {
               name: true,
             },
           },
           pet_owner: {
-            include: {
+            select: {
               users: {
                 select: {
                   first_name: true,
@@ -239,7 +229,7 @@ async function loadPaymentsForRange(start, end) {
             },
           },
           pet_sitter: {
-            include: {
+            select: {
               users: {
                 select: {
                   first_name: true,
@@ -255,22 +245,58 @@ async function loadPaymentsForRange(start, end) {
   });
 }
 
-export async function getAdminEarningsData(period = "last_30_days") {
+async function loadPaymentTotals(start, end) {
+  const paymentWhere = { payment_date: { gte: start, lt: end } };
+  const [groups, fees, payouts] = await Promise.all([
+    prisma.payment.groupBy({ by: ["status"], where: paymentWhere, _sum: { amount: true }, _count: { _all: true } }),
+    prisma.sitter_earning.aggregate({ where: { payment: paymentWhere }, _sum: { commission_amount: true } }),
+    prisma.sitter_payout.aggregate({ where: { status: "COMPLETED", earning: { payment: { ...paymentWhere, status: "completed" } } }, _sum: { amount: true } }),
+  ]);
+  const count = (status) => groups.find((group) => group.status === status)?._count._all || 0;
+  return {
+    totalVolume: groups.reduce((sum, group) => sum + Number(group._sum.amount || 0), 0),
+    platformFees: Number(fees._sum.commission_amount || 0),
+    successfulPayouts: Number(payouts._sum.amount || 0),
+    successfulCount: count("completed"), pendingCount: count("pending"), refundedCount: count("refunded"),
+  };
+}
+
+export async function getAdminEarningsData(period = "last_30_days", options = {}) {
   const selectedPeriod = clampPeriod(period);
   const { start, end } = getCurrentPeriodRange(selectedPeriod);
-  const previousRange = getComparisonRange(start, end);
+  const previousRange = selectedPeriod === "all_time" ? null : getComparisonRange(start, end);
+  const page = options.page == null ? null : Number(options.page);
+  if (page !== null && (!Number.isSafeInteger(page) || page < 1 || page > 100000)) {
+    throw new Error("Invalid transaction page.");
+  }
 
-  const [periodPayments, previousPayments] = await Promise.all([
-    loadPaymentsForRange(start, end),
-    loadPaymentsForRange(previousRange.start, previousRange.end),
+  const paginationFilters = { status: options.status, service: options.service };
+  const transactionsWhere = {
+    payment_date: { gte: start, lt: end },
+    ...(paginationFilters.status && paginationFilters.status !== "all"
+      ? { status: { paid: "completed", pending: "pending", failed: "failed", refunded: "refunded", chargeback: "chargeback" }[paginationFilters.status] }
+      : {}),
+    ...(paginationFilters.service && paginationFilters.service !== "all"
+      ? { booking: { service_type: { name: String(paginationFilters.service).trim().slice(0, 100) } } }
+      : {}),
+  };
+  const [periodPayments, currentTotals, previousTotals, totalTransactions, serviceOptions] = await Promise.all([
+    loadPaymentsForRange(start, end, { ...paginationFilters, page }),
+    loadPaymentTotals(start, end),
+    previousRange ? loadPaymentTotals(previousRange.start, previousRange.end) : Promise.resolve({ totalVolume: 0, platformFees: 0, successfulPayouts: 0 }),
+    Number.isInteger(page) ? prisma.payment.count({ where: transactionsWhere }) : Promise.resolve(null),
+    Number.isInteger(page)
+      ? prisma.service_type.findMany({
+          where: { booking: { some: { payment: { some: { payment_date: { gte: start, lt: end } } } } } },
+          select: { name: true },
+          orderBy: { name: "asc" },
+        })
+      : Promise.resolve(null),
   ]);
 
-  const currentTotals = aggregate(periodPayments);
-  const previousTotals = aggregate(previousPayments);
-
-  const volumeTrend = trendPercent(currentTotals.totalVolume, previousTotals.totalVolume);
-  const feeTrend = trendPercent(currentTotals.platformFees, previousTotals.platformFees);
-  const payoutTrend = trendPercent(currentTotals.successfulPayouts, previousTotals.successfulPayouts);
+  const volumeTrend = previousRange ? trendPercent(currentTotals.totalVolume, previousTotals.totalVolume) : null;
+  const feeTrend = previousRange ? trendPercent(currentTotals.platformFees, previousTotals.platformFees) : null;
+  const payoutTrend = previousRange ? trendPercent(currentTotals.successfulPayouts, previousTotals.successfulPayouts) : null;
 
   return {
     period: selectedPeriod,
@@ -287,6 +313,12 @@ export async function getAdminEarningsData(period = "last_30_days") {
       statusTone: currentTotals.pendingCount > currentTotals.successfulCount ? "watch" : "good",
     },
     transactions: periodPayments.map(mapTransaction),
-    totalTransactions: periodPayments.length,
+    totalTransactions: Number.isInteger(page) ? totalTransactions : periodPayments.length,
+    ...(Number.isInteger(page) ? {
+      page,
+      pageSize: 12,
+      totalPages: Math.ceil(totalTransactions / 12),
+      serviceOptions: serviceOptions.map((serviceType) => serviceType.name),
+    } : {}),
   };
 }

@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { ArrowDownRight, ArrowUpRight, BadgeCheck, CalendarDays, ChartNoAxesCombined, CircleDollarSign, Clock3, Download, Wallet } from "lucide-react";
-import { arc, pie } from "d3-shape";
 import { useEffect, useMemo, useState } from "react";
 import styles from "./page.module.css";
 
@@ -12,12 +11,6 @@ const periodOptions = [
   { value: "this_year", label: "This Year" },
 ];
 const emptyTransactions = [];
-const serviceCategories = [
-  { name: "Boarding", color: "#ad3f42" },
-  { name: "Walking", color: "#c97070" },
-  { name: "Grooming", color: "#d1a09b" },
-  { name: "Pet Sitting", color: "#dfc2bd" },
-];
 
 function formatCurrency(value) {
   return `Rs. ${Number(value || 0).toLocaleString("en-LK", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -136,7 +129,7 @@ export default function AdminEarningsOverviewPage() {
 
   useEffect(() => {
     let cancelled = false;
-    fetch(`/api/admin/earnings?period=${period}`, { cache: "no-store" })
+    fetch(`/api/admin/earnings?period=${period}&includeFinancialSummary=false`, { cache: "no-store" })
       .then(async (response) => {
         const payload = await response.json();
         if (!response.ok) throw new Error(payload.message || "Earnings data could not be loaded.");
@@ -151,45 +144,6 @@ export default function AdminEarningsOverviewPage() {
   const transactions = data?.transactions || emptyTransactions;
   const recentTransactions = useMemo(() => transactions.slice(0, 8), [transactions]);
   const chartBuckets = useMemo(() => buildChartBuckets(transactions, period), [transactions, period]);
-  const serviceRevenue = useMemo(() => {
-    const totals = new Map(serviceCategories.map(({ name }) => [name, 0]));
-
-    for (const transaction of transactions) {
-      const service = String(transaction.serviceType || "").toLowerCase();
-      const category = service.includes("boarding")
-        ? "Boarding"
-        : service.includes("walk")
-          ? "Walking"
-          : service.includes("groom")
-            ? "Grooming"
-            : service.includes("sitting")
-              ? "Pet Sitting"
-              : null;
-
-      if (category) {
-        totals.set(category, totals.get(category) + Number(transaction.amount || 0));
-      }
-    }
-
-    return serviceCategories.map((category) => ({
-      ...category,
-      revenue: totals.get(category.name),
-    }));
-  }, [transactions]);
-  const serviceRevenueTotal = serviceRevenue.reduce(
-    (total, category) => total + category.revenue,
-    0,
-  );
-  const serviceRevenueSlices = useMemo(() => {
-    const path = arc().innerRadius(68).outerRadius(94).cornerRadius(2);
-    return pie()
-      .sort(null)
-      .value((category) => category.revenue)(serviceRevenue.filter((category) => category.revenue > 0))
-      .map((slice) => ({
-        ...slice.data,
-        path: path(slice),
-      }));
-  }, [serviceRevenue]);
   const completedCount = useMemo(() => transactions.filter((transaction) => transaction.status === "paid").length, [transactions]);
   const pendingCount = useMemo(() => transactions.filter((transaction) => transaction.status === "pending").length, [transactions]);
 
@@ -208,29 +162,17 @@ export default function AdminEarningsOverviewPage() {
   }
 
   return (
-    <section className={styles.page}>
+    <section className={styles.page} data-petsphere-theme="brand">
       <header className={styles.pageHeader}>
         <div className={styles.titleGroup}>
           <h1>Earnings overview</h1>
-          <p>Track payment volume, platform fees, and sitter payouts.</p>
         </div>
-
-        <div className={styles.controlRow}>
-          <label className={styles.periodSelect}>
-            <CalendarDays size={17} aria-hidden="true" />
-            <select value={period} onChange={(event) => { if (event.target.value !== period) { setLoading(true); setError(""); setPeriod(event.target.value); } }} aria-label="Earnings period">
-              {periodOptions.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <button type="button" className={styles.exportButton} onClick={() => data && downloadCsv(transactions, period)} disabled={!data}>
-            <Download size={16} aria-hidden="true" />
-            Export Report
-          </button>
+        <div className={styles.headerActions}>
+          <Link href="/admin/finance" className={styles.financeOperationsLink}>
+            <Wallet size={16} aria-hidden="true" />
+            Finance Operations
+          </Link>
+          <strong className={styles.headerCount}>{loading && !data ? "Loading transactions" : `${transactions.length} ${transactions.length === 1 ? "transaction" : "transactions"}`}</strong>
         </div>
       </header>
 
@@ -244,70 +186,74 @@ export default function AdminEarningsOverviewPage() {
         <div className={styles.loadingState}>Loading earnings data…</div>
       ) : (
         <>
-          <div className={styles.summaryGrid}>
-            <article className={styles.summaryCard}>
-              <div className={styles.metricTop}>
-                <span className={`${styles.cardIcon} ${styles.volumeIcon}`}><CircleDollarSign size={19} aria-hidden="true" /></span>
-                {renderTrend(data?.summary?.volumeTrend)}
-              </div>
-              <div className={styles.metricCopy}>
-                <small>Payment volume</small>
-                <strong>{formatCurrency(totalRevenue)}</strong>
-                <span>{`vs ${compareLabel.toLowerCase()}`}</span>
-              </div>
-            </article>
+          <section className={styles.overviewSection} aria-label="Earnings summary">
+            <div className={styles.summaryGrid}>
+              <article className={styles.summaryCard}>
+                <div className={styles.metricTop}>
+                  <span className={`${styles.cardIcon} ${styles.volumeIcon}`}><CircleDollarSign size={19} aria-hidden="true" /></span>
+                  {renderTrend(data?.summary?.volumeTrend)}
+                </div>
+                <div className={styles.metricCopy}>
+                  <small>Payment volume</small>
+                  <strong>{formatCurrency(totalRevenue)}</strong>
+                </div>
+              </article>
 
-            <article className={styles.summaryCard}>
-              <div className={styles.metricTop}>
-                <span className={`${styles.cardIcon} ${styles.feeIcon}`}><ChartNoAxesCombined size={19} aria-hidden="true" /></span>
-                {renderTrend(data?.summary?.feeTrend)}
-              </div>
-              <div className={styles.metricCopy}>
-                <small>Platform fees</small>
-                <strong>{formatCurrency(data?.summary?.platformFees)}</strong>
-                <span>Across all payment statuses</span>
-              </div>
-            </article>
+              <article className={styles.summaryCard}>
+                <div className={styles.metricTop}>
+                  <span className={`${styles.cardIcon} ${styles.feeIcon}`}><ChartNoAxesCombined size={19} aria-hidden="true" /></span>
+                  {renderTrend(data?.summary?.feeTrend)}
+                </div>
+                <div className={styles.metricCopy}>
+                  <small>Platform fees</small>
+                  <strong>{formatCurrency(data?.summary?.platformFees)}</strong>
+                </div>
+              </article>
 
-            <article className={styles.summaryCard}>
-              <div className={styles.metricTop}>
-                <span className={`${styles.cardIcon} ${styles.payoutIcon}`}><Wallet size={19} aria-hidden="true" /></span>
-                {renderTrend(data?.summary?.payoutTrend)}
-              </div>
-              <div className={styles.metricCopy}>
-                <small>Sitter payouts</small>
-                <strong>{formatCurrency(data?.summary?.successfulPayouts)}</strong>
-                <span>From completed payments</span>
-              </div>
-            </article>
-
-            <article className={styles.summaryCard}>
-              <div className={styles.metricTop}>
-                <span className={`${styles.cardIcon} ${styles.completedIcon}`}><BadgeCheck size={19} aria-hidden="true" /></span>
-                <span className={`${styles.countBadge} ${pendingCount ? styles.countPending : ""}`}>
-                  {pendingCount ? <><Clock3 size={13} aria-hidden="true" /> {pendingCount} pending</> : "All clear"}
-                </span>
-              </div>
-              <div className={styles.metricCopy}>
-                <small>Completed transactions</small>
-                <strong>{completedCount.toLocaleString("en-US")}</strong>
-                <span>{`${(data?.summary?.refundedCount || 0).toLocaleString("en-US")} refunded in this period`}</span>
-              </div>
-            </article>
-          </div>
+              <article className={styles.summaryCard}>
+                <div className={styles.metricTop}>
+                  <span className={`${styles.cardIcon} ${styles.completedIcon}`}><BadgeCheck size={19} aria-hidden="true" /></span>
+                  <span className={`${styles.countBadge} ${pendingCount ? styles.countPending : ""}`}>
+                    {pendingCount ? <><Clock3 size={13} aria-hidden="true" /> {pendingCount} pending</> : "All clear"}
+                  </span>
+                </div>
+                <div className={styles.metricCopy}>
+                  <small>Completed transactions</small>
+                  <strong>{completedCount.toLocaleString("en-US")}</strong>
+                </div>
+              </article>
+            </div>
+          </section>
 
           <section className={styles.analyticsGrid} aria-label="Revenue analytics">
             <article className={styles.chartCard}>
               <div className={styles.sectionHeader}>
                 <div className={styles.sectionTitle}>
                   <span className={styles.sectionEyebrow}>Performance</span>
-                  <h2>Revenue Trend</h2>
+                  <h2>Revenue activity</h2>
                   <p>Payment volume and platform fees for {data?.periodLabel?.toLowerCase() || "the selected period"}.</p>
                 </div>
-                <div className={styles.legend}>
-                  <span><i className={styles.legendGross} />Payment volume</span>
-                  <span><i className={styles.legendNet} />Platform fees</span>
+                <div className={styles.controlRow} aria-label="Earnings controls">
+                  <label className={styles.periodSelect}>
+                    <CalendarDays size={19} aria-hidden="true" />
+                    <select value={period} onChange={(event) => { if (event.target.value !== period) { setLoading(true); setError(""); setPeriod(event.target.value); } }} aria-label="Earnings period">
+                      {periodOptions.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <button type="button" className={styles.exportButton} onClick={() => data && downloadCsv(transactions, period)} disabled={!data}>
+                    <Download size={19} aria-hidden="true" />
+                    Export Report
+                  </button>
                 </div>
+              </div>
+              <div className={styles.legend}>
+                <span><i className={styles.legendGross} />Payment volume</span>
+                <span><i className={styles.legendNet} />Platform fees</span>
               </div>
 
               {transactions.length ? (
@@ -336,65 +282,6 @@ export default function AdminEarningsOverviewPage() {
                   <span className={styles.emptyIcon}><ChartNoAxesCombined size={20} aria-hidden="true" /></span>
                   <strong>No payment activity for this period</strong>
                   <span>Try another date range to explore earnings activity.</span>
-                </div>
-              )}
-            </article>
-
-            <article className={`${styles.chartCard} ${styles.serviceCard}`}>
-              <div className={styles.sectionHeader}>
-                <div className={styles.sectionTitle}>
-                  <span className={styles.sectionEyebrow}>Breakdown</span>
-                  <h2>Revenue by Service</h2>
-                  <p>Revenue share for {data?.periodLabel?.toLowerCase() || "the selected period"}.</p>
-                </div>
-              </div>
-
-              {serviceRevenueTotal > 0 ? (
-                <div className={styles.serviceRevenueContent}>
-                  <div
-                    className={styles.donutVisual}
-                    role="img"
-                    aria-label={`Revenue by service. Total ${formatCurrency(serviceRevenueTotal)}. ${serviceRevenue.map((category) => `${category.name}: ${formatCurrency(category.revenue)}, ${serviceRevenueTotal ? ((category.revenue / serviceRevenueTotal) * 100).toFixed(1) : "0.0"} percent`).join(". ")}`}
-                  >
-                    <svg viewBox="0 0 220 220" aria-hidden="true" focusable="false">
-                      {serviceRevenueSlices.map((slice) => (
-                        <path
-                          key={slice.name}
-                          d={slice.path}
-                          transform="translate(110 110)"
-                          fill={slice.color}
-                        />
-                      ))}
-                    </svg>
-                    <div className={styles.donutCenter}>
-                      <span>Total revenue</span>
-                      <strong>{formatCurrency(serviceRevenueTotal)}</strong>
-                    </div>
-                  </div>
-
-                  <ul className={styles.serviceLegend} aria-label="Revenue by service categories">
-                    {serviceRevenue.map((category) => {
-                      const percentage = (category.revenue / serviceRevenueTotal) * 100;
-                      return (
-                        <li key={category.name}>
-                          <span className={styles.serviceLegendName}>
-                            <i style={{ backgroundColor: category.color }} aria-hidden="true" />
-                            {category.name}
-                          </span>
-                          <span className={styles.serviceLegendValue}>
-                            <strong>{formatCurrency(category.revenue)}</strong>
-                            <small>{percentage.toFixed(1)}%</small>
-                          </span>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </div>
-              ) : (
-                <div className={styles.serviceEmpty} role="status">
-                  <span className={styles.emptyIcon}><ChartNoAxesCombined size={20} aria-hidden="true" /></span>
-                  <strong>No service revenue for this period</strong>
-                  <span>Revenue will appear here when payments are recorded for these services.</span>
                 </div>
               )}
             </article>

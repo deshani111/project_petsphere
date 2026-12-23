@@ -3,7 +3,7 @@ export type BookingPet={id:string;name:string;species:string|null;breed:string|n
 export type BookingSitter={id:string;name:string;photo?:string|null;title?:string|null;address?:string|null;area?:string|null};
 export type BookingPayment={id:string;amount:string;status:string;method:string|null;reference:string|null;invoiceNumber:string|null;date:string};
 export type ApiBooking={
- id:string;status:string;startDate:string|null;endDate:string|null;amount:number;total:string;notes:string;createdAt:string;
+ id:string;status:string;paymentStatus?:string;startDate:string|null;endDate:string|null;amount:number;total:string;notes:string;createdAt:string;
  rejectionReason:string|null;decidedAt:string|null;dropOff:string|null;pickUp:string|null;
  pet:BookingPet;pets:BookingPet[];services:BookingServiceLine[];service:string;
  owner:{name:string;phone:string|null};sitter:BookingSitter|null;

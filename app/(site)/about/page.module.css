@@ -1,10 +1,8 @@
 .page {
-  --about-font: var(--font-manrope), "Trebuchet MS", sans-serif;
   min-height: 100vh;
   overflow: hidden;
   background: var(--bg-dark);
   color: var(--ink-dark);
-  font-family: var(--about-font);
 }
 
 .hero,
@@ -446,4 +444,9 @@
   .primaryButton {
     transition: none;
   }
+}
+
+.noteNumber,
+.valueNumber {
+  font-family: var(--ps-font-display);
 }

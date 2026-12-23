@@ -3,14 +3,12 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
+import AdminSelect from "../../components/admin-select";
 import {
   ArrowLeft,
   Check,
-  CircleDot,
-  Clock3,
   Eye,
   Search,
-  ShieldCheck,
   X,
 } from "lucide-react";
 import styles from "./page.module.css";
@@ -85,14 +83,6 @@ export default function PendingVerificationsPage() {
         ),
     [applications, search, status, sort],
   );
-  const pending = applications.filter((item) => item.status === "pending").length;
-  const inReview = applications.filter((item) => item.status === "in_review").length;
-  const stats = [
-    { label: "Pending", value: pending, Icon: Clock3, tone: "pendingTone" },
-    { label: "In review", value: inReview, Icon: CircleDot, tone: "reviewTone" },
-    { label: "Showing", value: records.length, Icon: Check, tone: "showingTone" },
-  ];
-
   useEffect(() => {
     if (!modal) return undefined;
 
@@ -151,39 +141,20 @@ export default function PendingVerificationsPage() {
 
   return (
     <section className={styles.page} aria-labelledby="verification-title">
-      <Link className={styles.backLink} href="/admin/users">
-        <ArrowLeft size={16} aria-hidden="true" />
-        Back to users
-      </Link>
-
       <header className={styles.hero}>
         <div className={styles.heroContent}>
-          <div className={styles.eyebrow}>
-            <ShieldCheck size={16} aria-hidden="true" />
-            <span>Trust &amp; Safety</span>
+          <div className={styles.heroTitleRow}>
+            <Link className={styles.backLink} href="/admin/users" aria-label="Back to users" title="Back to users">
+              <ArrowLeft size={18} aria-hidden="true" />
+            </Link>
+            <h1 id="verification-title">User verification</h1>
           </div>
-          <h1 id="verification-title">Verification queue</h1>
-          <p>Review submitted owner and sitter identity documents.</p>
         </div>
         <div className={styles.queueBadge} aria-label={`${applications.length} applications in queue`}>
           <span>{applications.length}</span>
           <span>in the queue</span>
         </div>
       </header>
-
-      <div className={styles.overview} aria-label="Verification overview">
-        {stats.map(({ label, value, Icon, tone }) => (
-          <div className={styles.statCard} key={label}>
-            <span className={`${styles.statIcon} ${styles[tone]}`}>
-              <Icon size={18} aria-hidden="true" />
-            </span>
-            <div>
-              <p>{label}</p>
-              <strong>{value}</strong>
-            </div>
-          </div>
-        ))}
-      </div>
 
       {error && <p className={styles.feedbackError} role="alert">{error}</p>}
       {success && <p className={styles.feedbackSuccess} role="status">{success}</p>}
@@ -203,25 +174,35 @@ export default function PendingVerificationsPage() {
             type="search"
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
-            placeholder="Search applicants by name or email"
+            placeholder="Search"
           />
         </label>
-        <button className={styles.searchButton} type="submit">Search</button>
+        <button className={styles.searchButton} type="submit"><Search size={16} aria-hidden="true" />Search</button>
         <label className={styles.filterLabel}>
-          <span>Status</span>
-          <select value={status} onChange={(event) => setStatus(event.target.value)}>
-            <option value="all">All statuses</option>
-            <option value="pending">Pending</option>
-            <option value="in_review">In review</option>
-          </select>
+          <AdminSelect
+            value={status}
+            onValueChange={setStatus}
+            ariaLabel="Status"
+            variant="reference"
+            options={[
+              { value: "all", label: "STATUS" },
+              { value: "pending", label: "Pending" },
+              { value: "in_review", label: "In review" },
+            ]}
+          />
         </label>
         <label className={styles.filterLabel}>
-          <span>Sort by</span>
-          <select value={sort} onChange={(event) => setSort(event.target.value)}>
-            <option value="newest">Newest first</option>
-            <option value="oldest">Oldest first</option>
-            <option value="name">Name</option>
-          </select>
+          <AdminSelect
+            value={sort}
+            onValueChange={setSort}
+            ariaLabel="Sort by"
+            variant="reference"
+            options={[
+              { value: "newest", label: "SORT BY" },
+              { value: "oldest", label: "Oldest first" },
+              { value: "name", label: "Name" },
+            ]}
+          />
         </label>
       </form>
 

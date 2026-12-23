@@ -20,6 +20,61 @@ enum OwnerIdentityVerificationStatus {
   rejected
 }
 
+enum ReviewDirection {
+  OWNER_TO_SITTER
+  SITTER_TO_OWNER
+}
+
+enum ReviewStatus {
+  PENDING
+  PUBLISHED
+  HIDDEN
+  REMOVED
+}
+
+enum ReviewResponseStatus {
+  PUBLISHED
+  HIDDEN
+  REMOVED
+}
+
+enum ReviewCategory {
+  PET_CARE_QUALITY
+  COMMUNICATION
+  RELIABILITY
+  PROFESSIONALISM
+  PET_INFO_ACCURACY
+  COOPERATION
+  PUNCTUALITY
+}
+
+enum ReviewReportStatus {
+  OPEN
+  UNDER_REVIEW
+  RESOLVED
+  DISMISSED
+}
+
+enum ReviewReportTarget {
+  REVIEW
+  RESPONSE
+}
+
+enum ReviewModerationAction {
+  HIDE
+  RESTORE
+  REMOVE
+  RESOLVE_REPORT
+  INVESTIGATE_REPORT
+  DISMISS_REPORT
+  WARN_USER
+  RESTRICT_REVIEWS
+  MODERATE_RESPONSE
+  HIDE_RESPONSE
+  RESTORE_RESPONSE
+  REMOVE_RESPONSE
+}
+
 model admin {
   admin_id BigInt @id @default(autoincrement())
   user_id  BigInt @unique
@@ -86,6 +141,9 @@ model blog_post {
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model booking {
+  completed_at DateTime? @db.Timestamp(6)
+  earnings sitter_earning[]
+  disputes booking_dispute[]
   request_key String? @db.Uuid
   decided_at DateTime? @db.Timestamp(6)
   rejection_reason String? @db.VarChar(1000)
@@ -96,6 +154,7 @@ model booking {
   drafts booking_draft[]
   status_history booking_status_history[]
   messages message[]
+  review_booking_event review_booking_event?
   @@unique([owner_id,request_key])
   @@index([sitter_id,status,start_date])
   booking_id      BigInt        @id @default(autoincrement())
@@ -116,6 +175,7 @@ model booking {
   pet_sitter      pet_sitter?   @relation(fields: [sitter_id], references: [sitter_id], onDelete: NoAction, onUpdate: NoAction)
   payment         payment[]
   review          review[]
+  review_entries  review_entry[]
 
   @@index([owner_id], map: "idx_booking_owner_id")
   @@index([pet_id], map: "idx_booking_pet_id")
@@ -151,6 +211,7 @@ model message {
 
 model notification {
   link String? @db.VarChar(255)
+  dedupe_key      String?  @unique @db.VarChar(255)
   notification_id BigInt   @id @default(autoincrement())
   user_id         BigInt
   type            String?  @db.VarChar(50)
@@ -190,6 +251,9 @@ model orders {
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model payment {
+  earnings sitter_earning?
+  disputes booking_dispute[]
+  refunds payment_refund[]
   gateway_order_id String? @unique @db.VarChar(100)
   gateway_payment_id String? @unique @db.VarChar(100)
   currency String @default("LKR") @db.VarChar(3)
@@ -208,6 +272,145 @@ model payment {
   booking         booking? @relation(fields: [booking_id], references: [booking_id], onDelete: Cascade, onUpdate: NoAction)
 
   @@index([booking_id], map: "idx_payment_booking_id")
+}
+
+model sitter_earning {
+  earning_id BigInt @id @default(autoincrement())
+  payment_id BigInt @unique
+  booking_id BigInt
+  sitter_id BigInt
+  gross_amount Decimal @db.Decimal(10, 2)
+  commission_bps Int
+  commission_amount Decimal @db.Decimal(10, 2)
+  gateway_fee Decimal? @db.Decimal(10, 2)
+  other_charges Decimal? @db.Decimal(10, 2)
+  sitter_amount Decimal @db.Decimal(10, 2)
+  refunded_amount Decimal @default(0) @db.Decimal(10, 2)
+  earning_adjustment Decimal @default(0) @db.Decimal(10, 2)
+  currency String @db.VarChar(3)
+  status String @default("PENDING") @db.VarChar(20)
+  available_at DateTime? @db.Timestamp(6)
+  released_at DateTime? @db.Timestamp(6)
+  released_by BigInt?
+  created_at DateTime @default(now()) @db.Timestamp(6)
+  updated_at DateTime @updatedAt @db.Timestamp(6)
+  payment payment @relation(fields: [payment_id], references: [payment_id], onDelete: Restrict)
+  booking booking @relation(fields: [booking_id], references: [booking_id], onDelete: Restrict)
+  pet_sitter pet_sitter @relation(fields: [sitter_id], references: [sitter_id], onDelete: Restrict)
+  payout sitter_payout[]
+  payout_allocations sitter_payout_allocation[]
+  @@index([sitter_id, status])
+  @@index([booking_id])
+}
+
+model sitter_payout {
+  payout_id BigInt @id @default(autoincrement())
+  earning_id BigInt
+  sitter_id BigInt
+  idempotency_key String? @unique @db.Uuid
+  amount Decimal @db.Decimal(10, 2)
+  currency String @db.VarChar(3)
+  status String @default("REQUESTED") @db.VarChar(20)
+  bank_reference String? @unique @db.VarChar(150)
+  bank_account_id BigInt?
+  account_holder_snapshot String? @db.VarChar(120)
+  bank_name_snapshot String? @db.VarChar(120)
+  branch_name_snapshot String? @db.VarChar(120)
+  account_number_ciphertext String? @db.Text
+  account_last4_snapshot String? @db.VarChar(4)
+  review_required Boolean @default(false)
+  review_reason String? @db.VarChar(1000)
+  transfer_date DateTime? @db.Timestamp(6)
+  notes String? @db.VarChar(1000)
+  created_by BigInt
+  confirmed_by BigInt?
+  created_at DateTime @default(now()) @db.Timestamp(6)
+  updated_at DateTime @updatedAt @db.Timestamp(6)
+  earning sitter_earning @relation(fields: [earning_id], references: [earning_id], onDelete: Restrict)
+  pet_sitter pet_sitter @relation(fields: [sitter_id], references: [sitter_id], onDelete: Restrict)
+  allocations sitter_payout_allocation[]
+  @@index([sitter_id, status])
+}
+
+model sitter_payout_allocation {
+  payout_id BigInt
+  earning_id BigInt
+  amount Decimal @db.Decimal(10, 2)
+  created_at DateTime @default(now()) @db.Timestamp(6)
+  payout sitter_payout @relation(fields: [payout_id], references: [payout_id], onDelete: Restrict)
+  earning sitter_earning @relation(fields: [earning_id], references: [earning_id], onDelete: Restrict)
+  @@id([payout_id, earning_id])
+  @@index([earning_id])
+}
+
+model sitter_bank_account {
+  bank_account_id BigInt @id @default(autoincrement())
+  sitter_id BigInt @unique
+  account_holder_name String @db.VarChar(120)
+  bank_name String @db.VarChar(120)
+  branch_name String @db.VarChar(120)
+  account_number_ciphertext String @db.Text
+  account_last4 String @db.VarChar(4)
+  created_at DateTime @default(now()) @db.Timestamp(6)
+  updated_at DateTime @updatedAt @db.Timestamp(6)
+  pet_sitter pet_sitter @relation(fields: [sitter_id], references: [sitter_id], onDelete: Restrict)
+}
+
+model booking_dispute {
+  dispute_id BigInt @id @default(autoincrement())
+  booking_id BigInt
+  payment_id BigInt
+  owner_id BigInt
+  sitter_id BigInt
+  reason String @db.VarChar(50)
+  description String @db.VarChar(4000)
+  evidence Json?
+  sitter_response String? @db.VarChar(4000)
+  admin_decision String? @db.VarChar(50)
+  resolution_notes String? @db.VarChar(4000)
+  refund_amount Decimal? @db.Decimal(10, 2)
+  status String @default("OPEN") @db.VarChar(20)
+  created_at DateTime @default(now()) @db.Timestamp(6)
+  updated_at DateTime @updatedAt @db.Timestamp(6)
+  resolved_at DateTime? @db.Timestamp(6)
+  booking booking @relation(fields: [booking_id], references: [booking_id], onDelete: Restrict)
+  payment payment @relation(fields: [payment_id], references: [payment_id], onDelete: Restrict)
+  pet_owner pet_owner @relation(fields: [owner_id], references: [owner_id], onDelete: Restrict)
+  pet_sitter pet_sitter @relation(fields: [sitter_id], references: [sitter_id], onDelete: Restrict)
+  refunds payment_refund[]
+  @@index([booking_id, status])
+  @@index([sitter_id, status])
+}
+
+model payment_refund {
+  refund_id BigInt @id @default(autoincrement())
+  payment_id BigInt
+  dispute_id BigInt?
+  amount Decimal @db.Decimal(10, 2)
+  currency String @db.VarChar(3)
+  reason String @db.VarChar(1000)
+  status String @default("APPROVED") @db.VarChar(20)
+  method String @default("MANUAL_PAYHERE") @db.VarChar(30)
+  gateway_reference String? @unique @db.VarChar(150)
+  requested_by BigInt
+  confirmed_by BigInt?
+  created_at DateTime @default(now()) @db.Timestamp(6)
+  updated_at DateTime @updatedAt @db.Timestamp(6)
+  completed_at DateTime? @db.Timestamp(6)
+  payment payment @relation(fields: [payment_id], references: [payment_id], onDelete: Restrict)
+  dispute booking_dispute? @relation(fields: [dispute_id], references: [dispute_id], onDelete: Restrict)
+  @@index([payment_id, status])
+}
+
+model finance_audit {
+  audit_id BigInt @id @default(autoincrement())
+  actor_user_id BigInt?
+  action String @db.VarChar(60)
+  entity_type String @db.VarChar(40)
+  entity_id BigInt
+  details Json?
+  created_at DateTime @default(now()) @db.Timestamp(6)
+  @@index([entity_type, entity_id, created_at])
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
@@ -232,6 +435,7 @@ model pet {
 }
 
 model pet_owner {
+  disputes booking_dispute[]
   owner_id                   BigInt                       @id @default(autoincrement())
   user_id                    BigInt                       @unique
   emergency_contact          String?                      @db.VarChar(50)
@@ -285,6 +489,10 @@ model owner_identity_verification_document {
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model pet_sitter {
+  bank_account sitter_bank_account?
+  earnings sitter_earning[]
+  payouts sitter_payout[]
+  disputes booking_dispute[]
   boarding_capacity Int @default(1)
   appointment_capacity Int @default(1)
   booking_drafts booking_draft[]
@@ -305,9 +513,13 @@ model pet_sitter {
   booking                 booking[]
   users                   users                          @relation(fields: [user_id], references: [user_id], onDelete: Cascade, onUpdate: NoAction)
   pet_sitter_service      pet_sitter_service[]
+  service_schedules       sitter_service_schedule[]
+  date_overrides           sitter_service_date_override[]
+  boarding_capacities      sitter_boarding_capacity[]
   sitter_availability     sitter_availability[]
   sitter_unavailable_date sitter_unavailable_date[]
   review                  review[]
+  review_entries          review_entry[]
   verification_documents  sitter_verification_document[]
   advertisement           advertisement[]
 
@@ -403,6 +615,136 @@ model review {
   @@index([sitter_id], map: "idx_review_sitter_id")
 }
 
+model review_booking_event {
+  event_id     BigInt   @id @default(autoincrement())
+  booking_id   BigInt   @unique
+  status       String   @default("PENDING") @db.VarChar(20)
+  attempts     Int      @default(0)
+  last_error   String?  @db.VarChar(500)
+  created_at   DateTime @default(now()) @db.Timestamp(6)
+  processed_at DateTime? @db.Timestamp(6)
+  booking      booking  @relation(fields: [booking_id], references: [booking_id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@index([status, created_at, event_id], map: "idx_review_booking_event_queue")
+}
+
+model review_entry {
+  review_id         BigInt          @id @default(autoincrement())
+  booking_id        BigInt
+  reviewer_user_id  BigInt
+  recipient_user_id BigInt
+  sitter_id         BigInt
+  direction         ReviewDirection
+  status            ReviewStatus    @default(PENDING)
+  overall_rating    Int
+  would_recommend   Boolean?
+  comment           String?         @db.VarChar(2000)
+  submitted_at      DateTime        @default(now()) @db.Timestamp(6)
+  publish_at        DateTime        @db.Timestamp(6)
+  published_at      DateTime?       @db.Timestamp(6)
+  hidden_at         DateTime?       @db.Timestamp(6)
+  removed_at        DateTime?       @db.Timestamp(6)
+  created_at        DateTime        @default(now()) @db.Timestamp(6)
+  updated_at        DateTime        @updatedAt @db.Timestamp(6)
+  booking           booking         @relation(fields: [booking_id], references: [booking_id], onDelete: Restrict, onUpdate: NoAction)
+  reviewer          users           @relation("review_entry_author", fields: [reviewer_user_id], references: [user_id], onDelete: Restrict, onUpdate: NoAction)
+  recipient         users           @relation("review_entry_recipient", fields: [recipient_user_id], references: [user_id], onDelete: Restrict, onUpdate: NoAction)
+  pet_sitter        pet_sitter      @relation(fields: [sitter_id], references: [sitter_id], onDelete: Restrict, onUpdate: NoAction)
+  ratings           review_rating[]
+  response          review_response?
+  reports           review_report[]
+  moderation_logs   review_moderation_log[]
+
+  @@unique([booking_id, reviewer_user_id], map: "uq_review_entry_booking_reviewer")
+  @@index([direction, status, publish_at, review_id], map: "idx_review_entry_publication")
+  @@index([sitter_id, direction, status, published_at, review_id], map: "idx_review_entry_sitter_public")
+  @@index([recipient_user_id, direction, status, submitted_at], map: "idx_review_entry_recipient")
+  @@index([booking_id, direction], map: "idx_review_entry_booking_direction")
+}
+
+model review_rating {
+  review_id BigInt
+  category  ReviewCategory
+  score     Int
+  review    review_entry @relation(fields: [review_id], references: [review_id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([review_id, category])
+  @@index([category, score], map: "idx_review_rating_category_score")
+}
+
+model review_response {
+  response_id    BigInt       @id @default(autoincrement())
+  review_id      BigInt       @unique(map: "uq_review_response_review")
+  author_user_id BigInt
+  content        String       @db.VarChar(1000)
+  status         ReviewResponseStatus @default(PUBLISHED)
+  created_at     DateTime     @default(now()) @db.Timestamp(6)
+  updated_at     DateTime     @updatedAt @db.Timestamp(6)
+  editable_until DateTime     @db.Timestamp(6)
+  review         review_entry @relation(fields: [review_id], references: [review_id], onDelete: Restrict, onUpdate: NoAction)
+  author         users        @relation(fields: [author_user_id], references: [user_id], onDelete: Restrict, onUpdate: NoAction)
+  reports        review_report[]
+
+  @@index([author_user_id, created_at], map: "idx_review_response_author")
+}
+
+model review_report {
+  report_id        BigInt              @id @default(autoincrement())
+  review_id        BigInt
+  response_id      BigInt?
+  target           ReviewReportTarget
+  reporter_user_id BigInt
+  reason           String              @db.VarChar(40)
+  details          String?             @db.VarChar(1000)
+  status           ReviewReportStatus  @default(OPEN)
+  created_at       DateTime            @default(now()) @db.Timestamp(6)
+  updated_at       DateTime            @updatedAt @db.Timestamp(6)
+  resolved_at      DateTime?
+  review           review_entry        @relation(fields: [review_id], references: [review_id], onDelete: Restrict, onUpdate: NoAction)
+  response         review_response?    @relation(fields: [response_id], references: [response_id], onDelete: Restrict, onUpdate: NoAction)
+  reporter         users               @relation(fields: [reporter_user_id], references: [user_id], onDelete: Restrict, onUpdate: NoAction)
+  moderation_logs  review_moderation_log[]
+
+  @@index([status, created_at, report_id], map: "idx_review_report_queue")
+  @@index([review_id, status], map: "idx_review_report_review")
+  @@index([response_id, status], map: "idx_review_report_response")
+}
+
+model review_moderation_log {
+  log_id            BigInt                  @id @default(autoincrement())
+  review_id         BigInt
+  admin_user_id     BigInt
+  action            ReviewModerationAction
+  reason            String                  @db.VarChar(1000)
+  previous_status   ReviewStatus?
+  new_status        ReviewStatus?
+  previous_report_status ReviewReportStatus?
+  new_report_status      ReviewReportStatus?
+  report_id         BigInt?
+  created_at        DateTime                @default(now()) @db.Timestamp(6)
+  review            review_entry            @relation(fields: [review_id], references: [review_id], onDelete: Restrict, onUpdate: NoAction)
+  administrator     users                   @relation("review_moderation_admin", fields: [admin_user_id], references: [user_id], onDelete: Restrict, onUpdate: NoAction)
+  report            review_report?           @relation(fields: [report_id], references: [report_id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@index([review_id, created_at], map: "idx_review_moderation_review")
+  @@index([admin_user_id, created_at], map: "idx_review_moderation_admin")
+}
+
+model review_privilege_restriction {
+  restriction_id BigInt   @id @default(autoincrement())
+  user_id        BigInt
+  admin_user_id  BigInt
+  reason         String   @db.VarChar(1000)
+  starts_at      DateTime @default(now()) @db.Timestamp(6)
+  ends_at        DateTime @db.Timestamp(6)
+  created_at     DateTime @default(now()) @db.Timestamp(6)
+  user           users    @relation("review_restriction_subject", fields: [user_id], references: [user_id], onDelete: Restrict, onUpdate: NoAction)
+  administrator  users    @relation("review_restriction_admin", fields: [admin_user_id], references: [user_id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@index([user_id, starts_at, ends_at], map: "idx_review_restriction_user_period")
+  @@index([admin_user_id, created_at], map: "idx_review_restriction_admin")
+}
+
 model service_type {
   booking_services booking_service[]
   service_type_id    BigInt               @id @default(autoincrement())
@@ -410,6 +752,71 @@ model service_type {
   description        String?
   booking            booking[]
   pet_sitter_service pet_sitter_service[]
+  sitter_service_schedule sitter_service_schedule[]
+  sitter_service_date_override sitter_service_date_override[]
+  sitter_boarding_capacity sitter_boarding_capacity[]
+}
+
+model sitter_service_schedule {
+  schedule_id BigInt @id @default(autoincrement())
+  sitter_id BigInt
+  service_type_id BigInt
+  weekday Int
+  is_available Boolean @default(true)
+  pet_sitter pet_sitter @relation(fields: [sitter_id], references: [sitter_id], onDelete: Cascade, onUpdate: Cascade)
+  service_type service_type @relation(fields: [service_type_id], references: [service_type_id], onDelete: Cascade, onUpdate: Cascade)
+  time_slots sitter_service_time_slot[]
+
+  @@unique([sitter_id, service_type_id, weekday])
+  @@index([sitter_id, service_type_id])
+}
+
+model sitter_service_time_slot {
+  slot_id BigInt @id @default(autoincrement())
+  sitter_id BigInt
+  service_type_id BigInt
+  weekday Int
+  start_time String @db.VarChar(5)
+  end_time String @db.VarChar(5)
+  schedule sitter_service_schedule @relation(fields: [sitter_id, service_type_id, weekday], references: [sitter_id, service_type_id, weekday], onDelete: Cascade, onUpdate: Cascade)
+
+  @@index([sitter_id, service_type_id, weekday])
+}
+
+model sitter_service_date_override {
+  override_id BigInt @id @default(autoincrement())
+  sitter_id BigInt
+  service_type_id BigInt
+  unavailable_date DateTime @db.Date
+  is_available Boolean @default(false)
+  reason String? @db.VarChar(255)
+  pet_sitter pet_sitter @relation(fields: [sitter_id], references: [sitter_id], onDelete: Cascade, onUpdate: Cascade)
+  service_type service_type @relation(fields: [service_type_id], references: [service_type_id], onDelete: Cascade, onUpdate: Cascade)
+  time_slots sitter_service_date_slot[]
+
+  @@unique([sitter_id, service_type_id, unavailable_date])
+  @@index([sitter_id, service_type_id, unavailable_date])
+}
+
+model sitter_service_date_slot {
+  slot_id BigInt @id @default(autoincrement())
+  override_id BigInt
+  start_time String @db.VarChar(5)
+  end_time String @db.VarChar(5)
+  override sitter_service_date_override @relation(fields: [override_id], references: [override_id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@index([override_id])
+}
+
+model sitter_boarding_capacity {
+  capacity_id BigInt @id @default(autoincrement())
+  sitter_id BigInt
+  service_type_id BigInt
+  max_capacity Int
+  pet_sitter pet_sitter @relation(fields: [sitter_id], references: [sitter_id], onDelete: Cascade, onUpdate: Cascade)
+  service_type service_type @relation(fields: [service_type_id], references: [service_type_id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@unique([sitter_id, service_type_id])
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
@@ -439,6 +846,13 @@ model users {
   pet_owner                             pet_owner?
   pet_sitter                            pet_sitter?
   owner_identity_verifications_reviewed owner_identity_verification[] @relation("owner_identity_verification_reviewer")
+  reviews_authored                      review_entry[]                 @relation("review_entry_author")
+  reviews_received                      review_entry[]                 @relation("review_entry_recipient")
+  review_responses                      review_response[]
+  review_reports                        review_report[]
+  review_moderation_actions             review_moderation_log[] @relation("review_moderation_admin")
+  review_privilege_restrictions          review_privilege_restriction[] @relation("review_restriction_subject")
+  review_restrictions_issued              review_privilege_restriction[] @relation("review_restriction_admin")
 
   @@index([email], map: "idx_users_email")
 }
@@ -476,6 +890,33 @@ model PasswordResetRequest {
 
   @@index([emailHash, createdAt], map: "idx_password_reset_request_email_created")
   @@index([ipHash, createdAt], map: "idx_password_reset_request_ip_created")
+}
+
+model SecurityRateLimit {
+  id         BigInt   @id @default(autoincrement())
+  scope      String   @db.VarChar(100)
+  key        String   @db.VarChar(255)
+  windowStart DateTime @db.Timestamp(6)
+  count      Int      @default(1)
+  expiresAt  DateTime @db.Timestamp(6)
+
+  @@unique([scope, key, windowStart])
+  @@index([expiresAt])
+  @@index([scope, key])
+}
+
+model BookingIdempotencyKey {
+  id         BigInt   @id @default(autoincrement())
+  ownerId    BigInt
+  scope      String   @db.VarChar(100)
+  key        String   @db.VarChar(128)
+  bookingId  BigInt
+  expiresAt  DateTime @db.Timestamp(6)
+  createdAt  DateTime @default(now()) @db.Timestamp(6)
+
+  @@unique([ownerId, scope, key])
+  @@index([ownerId])
+  @@index([expiresAt])
 }
 
 model booking_service {

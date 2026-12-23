@@ -36,3 +36,11 @@ storage/identity-verification/
 /private_uploads/owner_identity/
 
 .next-register-check/
+
+# Playwright
+node_modules/
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
+/playwright/.auth/

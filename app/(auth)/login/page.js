@@ -52,6 +52,7 @@ export default function LoginPage() {
 
   const [formData, setFormData] = useState(initialFormState);
   const [showPassword, setShowPassword] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState({ email: "", password: "" });
 
   const [status, setStatus] = useState({
     state: "idle",
@@ -77,6 +78,8 @@ export default function LoginPage() {
       setStatus({ state: "idle", message: "" });
     }
 
+    setFieldErrors((previous) => ({ ...previous, [name]: "" }));
+
     setShowResend(false);
     setResendStatus({ state: "idle", message: "" });
   }
@@ -87,7 +90,13 @@ export default function LoginPage() {
     setShowResend(false);
     setResendStatus({ state: "idle", message: "" });
 
-    if (!formData.email || !formData.password) {
+    const errors = {
+      email: !formData.email ? "Enter your email address." : "",
+      password: !formData.password ? "Enter your password." : "",
+    };
+
+    if (errors.email || errors.password) {
+      setFieldErrors(errors);
       return setStatus({
         state: "error",
         message: "Please enter your email address and password.",
@@ -95,11 +104,14 @@ export default function LoginPage() {
     }
 
     if (!isValidEmail(formData.email)) {
+      setFieldErrors({ email: "Enter a valid email address.", password: "" });
       return setStatus({
         state: "error",
         message: "Please enter a valid email address.",
       });
     }
+
+    setFieldErrors({ email: "", password: "" });
 
     setStatus({
       state: "loading",
@@ -128,6 +140,7 @@ export default function LoginPage() {
             payload.message ||
             "We could not sign you in. Please try again.",
         });
+        setFieldErrors({ email: "", password: "" });
 
         setShowResend(
           response.status === 403 &&
@@ -190,8 +203,8 @@ export default function LoginPage() {
       <section className={styles.shell}>
         <aside className={styles.welcomePanel}>
           <Image
-            src="/login-pet-companion.webp"
-            alt="A pet owner holding her happy dog"
+            src="/login-pet-care.webp"
+            alt="A pet owner spending time with her two dogs at home"
             className={styles.welcomeImage}
             fill
             sizes="(max-width: 760px) 0px, 46vw"
@@ -199,26 +212,22 @@ export default function LoginPage() {
           />
 
           <div className={styles.imageOverlay} />
+          <div className={styles.photoCaption}>
+            <span>PetSphere care</span>
+            <p>Better care. Happier pets.</p>
+          </div>
         </aside>
 
         <section className={styles.formPanel}>
           <div className={styles.formInner}>
-            <div className={styles.mobileBrand}>
-              <Image
-                src="/petsphere-mark.svg"
-                alt=""
-                width={25}
-                height={25}
-              />
-              Pet<span>Sphere</span>
+            <div className={styles.brand}>
+              <Image src="/petsphere-mark.svg" alt="" width={25} height={25} />
+              <span>PetSphere</span>
             </div>
-
-            <span className={styles.eyebrow}>Welcome back</span>
-
-            <h1>Welcome back</h1>
+            <h1>Welcome back!</h1>
 
             <p className={styles.subtitle}>
-              Sign in to manage your pet&apos;s care, bookings, and more.
+              Your pet&apos;s care, all in one place.
             </p>
 
             <form
@@ -239,10 +248,12 @@ export default function LoginPage() {
                   onChange={handleChange}
                   placeholder="name@example.com"
                   autoComplete="email"
-                  aria-invalid={status.state === "error"}
+                  aria-invalid={Boolean(fieldErrors.email)}
+                  aria-describedby={fieldErrors.email ? "email-error" : undefined}
                   required
                 />
               </div>
+              {fieldErrors.email ? <span className={styles.fieldError} id="email-error">{fieldErrors.email}</span> : null}
 
               <div className={styles.labelRow}>
                 <label htmlFor="password">Password</label>
@@ -263,7 +274,8 @@ export default function LoginPage() {
                   onChange={handleChange}
                   placeholder="Enter your password"
                   autoComplete="current-password"
-                  aria-invalid={status.state === "error"}
+                  aria-invalid={Boolean(fieldErrors.password)}
+                  aria-describedby={fieldErrors.password ? "password-error" : undefined}
                   required
                 />
 
@@ -280,6 +292,7 @@ export default function LoginPage() {
                   <EyeIcon hidden={showPassword} />
                 </button>
               </div>
+              {fieldErrors.password ? <span className={styles.fieldError} id="password-error">{fieldErrors.password}</span> : null}
 
               <label className={styles.remember}>
                 <input
@@ -338,9 +351,7 @@ export default function LoginPage() {
               >
                 {status.state === "loading"
                   ? "Signing you in…"
-                  : "Sign in securely"}
-
-                <span aria-hidden="true">→</span>
+                  : "Sign in"}
               </button>
             </form>
 

@@ -67,11 +67,13 @@ function signSessionPayload(encodedPayload) {
 }
 
 function createSessionToken(user, maxAgeSeconds) {
+  const issuedAt = Math.floor(Date.now() / 1000);
   const payload = {
     sub: user.id,
     role: user.role,
     sv: user.sessionVersion,
-    exp: Math.floor(Date.now() / 1000) + maxAgeSeconds,
+    iat: issuedAt,
+    exp: issuedAt + maxAgeSeconds,
   };
 
   const encodedPayload = toBase64Url(JSON.stringify(payload));
@@ -152,12 +154,21 @@ export async function getSessionAccount(sessionToken) {
       email: true,
       role: true,
       session_version: true,
+      account_status: true,
       is_verified: true,
       admin: { select: { admin_id: true } },
     },
   });
 
   if (!user) {
+    return null;
+  }
+
+  if (user.account_status !== "active") {
+    return null;
+  }
+
+  if (typeof session.role === "string" && session.role !== user.role) {
     return null;
   }
 
@@ -293,12 +304,17 @@ export async function loginAccount({ email, password, rememberMe = false }) {
       password_hash: true,
       role: true,
       session_version: true,
+      account_status: true,
       emailVerified: true,
     },
   });
 
   if (!user) {
     await bcrypt.compare(password, DUMMY_PASSWORD_HASH);
+    throw new AuthenticationError();
+  }
+
+  if (user.account_status !== "active") {
     throw new AuthenticationError();
   }
 

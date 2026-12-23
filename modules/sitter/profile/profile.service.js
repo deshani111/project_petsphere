@@ -16,6 +16,16 @@ async function loadSitterRecord(sitterId) {
   });
 }
 
+async function withPublishedReviewRating(sitter) {
+  if (!sitter) return null;
+  const summary = await prisma.review_entry.aggregate({
+    where: { sitter_id: sitter.sitter_id, direction: "OWNER_TO_SITTER", status: "PUBLISHED" },
+    _avg: { overall_rating: true },
+    _count: { _all: true },
+  });
+  return { ...sitter, avg_rating: summary._avg.overall_rating, review_count: summary._count._all };
+}
+
 export async function getCurrentSitterProfile() {
   const sitter = await getCurrentSitter({
     include: {
@@ -24,7 +34,7 @@ export async function getCurrentSitterProfile() {
       verification_documents: true,
     },
   });
-  return sitter ? toSitterProfileDTO(sitter) : null;
+  return sitter ? toSitterProfileDTO(await withPublishedReviewRating(sitter)) : null;
 }
 
 export async function updateCurrentSitterProfile(body, files = [], profileImage = null) {
@@ -117,7 +127,7 @@ export async function updateCurrentSitterProfile(body, files = [], profileImage 
       });
     });
 
-    return { profile: updated ? toSitterProfileDTO(updated) : null };
+    return { profile: updated ? toSitterProfileDTO(await withPublishedReviewRating(updated)) : null };
   } catch (error) {
     return {
       error: error?.code === "P2002" ? "That email address is already in use." : error?.message || "Unable to save your profile.",

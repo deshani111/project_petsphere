@@ -28,11 +28,12 @@ const items = [
 export default function Sidebar() {
   return (
     <OwnerSidebar
-      items={items}
+      items={items.filter((item) => process.env.NEXT_PUBLIC_REVIEW_SYSTEM_ENABLED !== "false" || !item.href.includes("/reviews"))}
       homeHref="/sitter"
       navigationLabel="Sitter dashboard navigation"
       navigationId="sitter-sidebar-navigation"
       navigationName="sitter"
+      scrollable={false}
     />
   );
 }

@@ -1,5 +1,6 @@
 import { mkdir, readdir, rm, writeFile } from "fs/promises";
 import path from "path";
+import { hasExpectedFileSignature } from "../../lib/file-security";
 
 export const VERIFICATION_DOCUMENT_TYPES = ["nic_front", "nic_back", "selfie_with_nic"];
 export const MAX_VERIFICATION_IMAGE_SIZE = 5 * 1024 * 1024;
@@ -34,6 +35,13 @@ export function verificationStorageDir() {
   return path.join(process.cwd(), "storage", "identity-verification");
 }
 
+export async function deleteSitterVerificationFiles(sitterId) {
+  const directory = verificationStorageDir();
+  const prefixes = VERIFICATION_DOCUMENT_TYPES.map((type) => `sitter_${sitterId}_${type}.`);
+  const files = await readdir(directory).catch(() => []);
+  await Promise.all(files.filter((name) => prefixes.some((prefix) => name.startsWith(prefix))).map((name) => rm(path.join(directory, name), { force: true })));
+}
+
 function verificationFilePrefix(sitterId, type) {
   return `sitter_${sitterId}_${type}.`;
 }
@@ -62,6 +70,11 @@ export async function saveVerificationFile({ sitterId, type, file }) {
     throw new Error("Image must be less than 5MB.");
   }
 
+  const buffer = Buffer.from(await file.arrayBuffer());
+  if (!hasExpectedFileSignature(file.type, buffer)) {
+    throw new Error("The uploaded verification document content is invalid.");
+  }
+
   const directory = verificationStorageDir();
   await mkdir(directory, { recursive: true });
 
@@ -76,7 +89,6 @@ export async function saveVerificationFile({ sitterId, type, file }) {
 
   const extension = ALLOWED_IMAGE_TYPES.get(file.type);
   const filePath = path.join(directory, `${prefix}${extension}`);
-  const buffer = Buffer.from(await file.arrayBuffer());
   await writeFile(filePath, buffer);
 
   return verificationDocumentUrl(type);

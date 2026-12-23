@@ -1,9 +1,9 @@
-
+﻿
 "use client";
 
 import Link from "next/link";
 import Image from "next/image";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { ElementType } from "react";
 
@@ -16,6 +16,7 @@ import {
   PawIcon,
   SearchIcon,
   StoreIcon,
+  StarIcon,
   UserIcon,
 } from "./dashboard-icons";
 
@@ -42,6 +43,12 @@ const navigation = [
     label: "My Bookings",
     icon: CalendarIcon,
     href: "/owner/bookings",
+    group: "Manage",
+  },
+  {
+    label: "Reviews",
+    icon: StarIcon,
+    href: "/owner/reviews",
     group: "Manage",
   },
   {
@@ -87,6 +94,8 @@ type OwnerSidebarProps = {
   navigationLabel?: string;
   navigationId?: string;
   navigationName?: string;
+  scrollable?: boolean;
+  mobileActions?: React.ReactNode;
   onLogout?: () => void;
 };
 
@@ -96,8 +105,17 @@ export function OwnerSidebar({
   navigationLabel = "Owner dashboard navigation",
   navigationId = "owner-sidebar-navigation",
   navigationName = "owner",
+  scrollable = true,
+  mobileActions,
   onLogout,
 }: OwnerSidebarProps = {}) {
+  const router = useRouter();
+  async function handleLogout() {
+    const response = await fetch("/api/auth/logout", { method: "POST" });
+    if (!response.ok) return;
+    router.replace("/login");
+    router.refresh();
+  }
   const pathname = usePathname() || "";
 
   const [collapsed, setCollapsed] = useState(false);
@@ -137,6 +155,11 @@ export function OwnerSidebar({
     if (href === homeHref) {
       return pathname === href;
     }
+    // The booking wizard is reached from Find a Sitter, so keep that item active
+    // throughout the service, pet, dates, and instructions steps.
+    if (label === "Find a Sitter" && pathname.startsWith("/owner/bookings/new")) {
+      return true;
+    }
     // Marketplace includes both public and owner marketplace pages.
     if (label === "Marketplace") {
       return (
@@ -169,65 +192,29 @@ export function OwnerSidebar({
   return (
     <>
       {/* Mobile Top Bar */}
-      <div className="flex h-16 items-center justify-between border-b border-[#EEDFE1] bg-white px-4 lg:hidden">
-        <Link
-          href={homeHref}
-          aria-label="PetSphere dashboard"
-          onClick={closeMobileMenu}
-        >
-          <Image
-            src="/petsphere-logo.svg"
-            alt="PetSphere"
-            width={160}
-            height={40}
-            priority
-            className="h-auto w-40"
-          />
-        </Link>
-
+      <div className="relative flex h-16 items-center justify-between border-b border-[#EEDFE1] bg-white px-3 lg:hidden">
         <button
           type="button"
-          aria-label={
-            mobileOpen
-              ? `Close ${navigationName} navigation`
-              : `Open ${navigationName} navigation`
-          }
+          aria-label={mobileOpen ? `Close ${navigationName} navigation` : `Open ${navigationName} navigation`}
           aria-expanded={mobileOpen}
           aria-controls={navigationId}
           onClick={() => setMobileOpen((open) => !open)}
-          className="grid size-11 place-items-center rounded-lg text-[#6F6E78] transition-colors duration-200 hover:bg-[#FFF1F2] hover:text-[#A13D3F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A13D3F]"
+          className="relative z-10 grid size-11 shrink-0 place-items-center rounded-lg text-[#6F6E78] transition-colors duration-200 hover:bg-[#FFF1F2] hover:text-[#A13D3F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A13D3F]"
         >
-          <span className="sr-only">
-            {mobileOpen ? "Close menu" : "Open menu"}
-          </span>
-
-          <span
-            className="relative block h-4 w-5"
-            aria-hidden="true"
-          >
-            <span
-              className={`absolute left-0 top-0 h-0.5 w-5 bg-current transition ${
-                mobileOpen ? "translate-y-2 rotate-45" : ""
-              }`}
-            />
-
-            <span
-              className={`absolute left-0 top-2 h-0.5 w-5 bg-current transition ${
-                mobileOpen ? "opacity-0" : ""
-              }`}
-            />
-
-            <span
-              className={`absolute left-0 top-4 h-0.5 w-5 bg-current transition ${
-                mobileOpen
-                  ? "-translate-y-2 -rotate-45"
-                  : ""
-              }`}
-            />
+          <span className="sr-only">{mobileOpen ? "Close menu" : "Open menu"}</span>
+          <span className="relative block h-4 w-5" aria-hidden="true">
+            <span className={`absolute left-0 top-0 h-0.5 w-5 bg-current transition ${mobileOpen ? "translate-y-2 rotate-45" : ""}`} />
+            <span className={`absolute left-0 top-2 h-0.5 w-5 bg-current transition ${mobileOpen ? "opacity-0" : ""}`} />
+            <span className={`absolute left-0 top-4 h-0.5 w-5 bg-current transition ${mobileOpen ? "-translate-y-2 -rotate-45" : ""}`} />
           </span>
         </button>
-      </div>
 
+        <Link href={homeHref} aria-label="PetSphere dashboard" onClick={closeMobileMenu} className="absolute left-1/2 -translate-x-1/2">
+          <Image src="/petsphere-logo.svg" alt="PetSphere" width={160} height={40} priority className="h-auto w-36" />
+        </Link>
+
+        <div className="relative z-10">{mobileActions}</div>
+      </div>
       {/* Mobile Overlay */}
       {mobileOpen && (
         <button
@@ -242,17 +229,17 @@ export function OwnerSidebar({
       <div
         aria-hidden="true"
         className={`hidden shrink-0 lg:block ${
-          collapsed ? "lg:w-19" : "lg:w-62"
+          collapsed ? "lg:w-18" : "lg:w-60"
         }`}
       />
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex w-67 flex-col overflow-y-auto border-r border-[#EEDFE1] bg-white shadow-xl transition-[transform,width] duration-200 lg:fixed lg:top-0 lg:h-screen lg:shrink-0 lg:translate-x-0 lg:shadow-none ${
+        className={`fixed inset-y-0 left-0 z-50 flex w-64 flex-col ${scrollable ? "overflow-y-auto" : "overflow-y-hidden"} border-r border-[#EEDFE1] bg-white shadow-xl transition-[transform,width] duration-200 lg:fixed lg:top-0 lg:h-screen lg:shrink-0 lg:translate-x-0 lg:shadow-none ${
           mobileOpen ? "translate-x-0" : "-translate-x-full"
         } ${
-          collapsed ? "lg:w-19" : "lg:w-62"
+          collapsed ? "lg:w-18" : "lg:w-60"
         }`}
       >
-        <div className="flex min-h-full flex-col px-3 py-5">
+        <div className={`flex flex-col px-3 ${scrollable ? "min-h-full py-5" : "h-full min-h-0 py-3"}`}>
 
           {/* Logo and Collapse Button */}
           <div
@@ -310,24 +297,26 @@ export function OwnerSidebar({
           <nav
             id={navigationId}
             aria-label={navigationLabel}
-            className="mt-9 flex flex-col gap-7"
+            className={`flex flex-col ${scrollable ? "mt-7 gap-5" : "mt-5 min-h-0 flex-1 gap-2 overflow-hidden"}`}
           >
             {groups.map((group) => {
+              const reviewEnabled = process.env.NEXT_PUBLIC_REVIEW_SYSTEM_ENABLED !== "false";
               const groupItems = items.filter(
                 (item) => item.group === group
+                  && (reviewEnabled || !item.href.includes("/reviews"))
               );
 
               if (groupItems.length === 0) return null;
 
               return (
-                <div key={group}>
+                <div key={group} className={scrollable ? "shrink-0" : "flex min-h-0 flex-col"}>
                   {!collapsed && (
-                    <p className="mb-2.5 px-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#75686A]">
+                    <p className={`${scrollable ? "mb-2 text-[11px]" : "mb-1 text-[10px]"} px-3 font-semibold uppercase tracking-[0.12em] text-[#75686A]`}>
                       {group}
                     </p>
                   )}
 
-                  <div className="space-y-1.5">
+                  <div className={scrollable ? "space-y-0.5" : "flex min-h-0 flex-1 flex-col gap-0.5"}>
                     {groupItems.map(({ label, icon: Icon, href, badge, activePrefixes }) => {
                       const active = isActive(label, href, activePrefixes);
 
@@ -343,7 +332,7 @@ export function OwnerSidebar({
                           }
                           title={collapsed ? label : undefined}
                           onClick={closeMobileMenu}
-                          className={`group relative flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium tracking-[0.005em] transition-colors duration-200 focus-visible:outline focus-visible:outline-offset-2 focus-visible:outline-[#A13D3F] ${
+                          className={`group relative flex min-h-11 items-center gap-2.5 rounded-xl px-2.5 text-sm font-medium tracking-[0.005em] transition-colors duration-200 focus-visible:outline focus-visible:outline-offset-2 focus-visible:outline-[#A13D3F] ${
                             collapsed ? "justify-center" : ""
                           } ${
                             active
@@ -385,14 +374,14 @@ export function OwnerSidebar({
           </nav>
 
           {/* Logout */}
-          <div className="mt-auto border-t border-[#EEDFE1] pt-4">
+          <div className="mt-auto shrink-0 border-t border-[#EEDFE1] pt-2">
             {onLogout ? (
               <button
                 type="button"
                 onClick={onLogout}
                 aria-label={collapsed ? "Log out" : undefined}
                 title={collapsed ? "Log out" : undefined}
-                className={`group flex min-h-11 w-full items-center gap-3 rounded-xl border-0 bg-transparent px-3 text-left text-sm font-medium tracking-[0.005em] text-[#403537] transition-colors duration-200 hover:bg-[#FFF1F2] hover:text-[#A13D3F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A13D3F] ${
+                className={`group flex min-h-11 w-full items-center gap-2.5 rounded-xl border-0 bg-transparent px-2.5 text-left text-sm font-medium tracking-[0.005em] text-[#403537] transition-colors duration-200 hover:bg-[#FFF1F2] hover:text-[#A13D3F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A13D3F] ${
                   collapsed ? "justify-center" : ""
                 }`}
               >
@@ -400,12 +389,12 @@ export function OwnerSidebar({
                 {!collapsed && "Logout"}
               </button>
             ) : (
-              <form action="/api/auth/logout" method="post">
+              <form onSubmit={(event) => { event.preventDefault(); handleLogout(); }}>
                 <button
                   type="submit"
                   aria-label={collapsed ? "Log out" : undefined}
                   title={collapsed ? "Log out" : undefined}
-                  className={`group flex min-h-11 w-full items-center gap-3 rounded-xl border-0 bg-transparent px-3 text-left text-sm font-medium tracking-[0.005em] text-[#403537] transition-colors duration-200 hover:bg-[#FFF1F2] hover:text-[#A13D3F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A13D3F] ${
+                  className={`group flex min-h-11 w-full items-center gap-2.5 rounded-xl border-0 bg-transparent px-2.5 text-left text-sm font-medium tracking-[0.005em] text-[#403537] transition-colors duration-200 hover:bg-[#FFF1F2] hover:text-[#A13D3F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A13D3F] ${
                     collapsed ? "justify-center" : ""
                   }`}
                 >
@@ -420,3 +409,4 @@ export function OwnerSidebar({
     </>
   );
 }
+

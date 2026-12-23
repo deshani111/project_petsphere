@@ -4,3 +4,14 @@
 .card{border-radius:15px;transition:transform .18s ease,box-shadow .18s ease}.card:hover{transform:translateY(-2px);box-shadow:0 14px 28px rgba(71,44,39,.09)}.card h3{margin:5px 0 0;overflow:hidden;color:#3b2d2e;font-size:18px;text-overflow:ellipsis;white-space:nowrap}.actions{min-height:25px;justify-content:initial}.delete{margin-left:auto}
 .noResults{display:flex;align-items:center;gap:12px;padding:28px;border:1px dashed #dfc7c1;border-radius:12px;background:#fffaf8;color:#806e6e}.noResults svg{color:#a13d3f}.noResults strong,.noResults span{display:block}.noResults strong{color:#3d3031;font-size:13px}.noResults span{margin-top:3px;font-size:12px}.noResults button{margin-left:auto;border:0;background:none;color:#9d3e40;font:inherit;font-size:12px;font-weight:800;cursor:pointer}
 @media(max-width:640px){.listings{padding:16px}.listingsHeader{align-items:flex-start;flex-direction:column;gap:13px}.filterBar{width:100%;flex-wrap:nowrap;overflow-x:auto;padding-bottom:2px}.filterBar button{white-space:nowrap}.noResults{align-items:flex-start;flex-wrap:wrap}.noResults button{width:100%;margin:2px 0 0;text-align:left}}
+.listings{padding:20px}.filterBar button{min-height:40px;padding:7px 10px;color:#665758}.filterBar button:focus-visible,.noResults button:focus-visible{outline:3px solid rgba(161,61,63,.5);outline-offset:2px}.card h3{min-width:0;overflow-wrap:anywhere}.listingsHeader p{color:#665758}.noResults{min-height:150px}
+.filterBar button:focus-visible,.noResults button:focus-visible,.actions a:focus-visible,.delete:focus-visible{outline:3px solid rgba(161,61,63,.55);outline-offset:3px}.filterBar button{min-height:44px}.actions a,.delete{min-height:44px}
+/* Responsive overrides are intentionally scoped here; base card structure remains in my-ads.module.css. */
+@media(max-width:900px){.listingsHeader{align-items:flex-start;flex-direction:column}.filterBar{width:100%;overflow-x:auto;flex-wrap:nowrap;padding-bottom:4px}.filterBar button{flex:0 0 auto;white-space:nowrap}.card h3{max-width:100%;white-space:normal;overflow-wrap:anywhere}.card strong{white-space:nowrap}}
+@media(max-width:640px){.listings{padding:14px;border-radius:14px}.listingsHeader{gap:10px}.listingsHeader p{line-height:1.45}.filterBar{margin-inline:-4px;padding-inline:4px}.filterBar button{min-height:44px}.noResults{min-height:130px;padding:20px}.actions{flex-wrap:wrap}.actions a,.delete{min-height:44px}.card{transform:none!important}.card:hover{box-shadow:none}}
+@media(max-width:390px){.listings{padding:12px}.filterBar button{padding-inline:9px;font-size:10px}.card h3{font-size:16px}.card strong{font-size:13px}}
+@media(prefers-reduced-motion:reduce){.listings *{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+
+.pageTitle {
+  font-family: var(--ps-font-display);
+}

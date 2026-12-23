@@ -1,4 +1,16 @@
 import { prisma } from "../../lib/prisma";
+import { revalidateTag, unstable_cache } from "next/cache";
+
+const PUBLIC_BLOG_TAG = "petsphere-public-approved-blogs";
+const getCachedPublicBlogPosts = unstable_cache(
+  async () => listAdminBlogPosts({ status: "approved" }),
+  ["petsphere-public-approved-blogs-v1"],
+  { tags: [PUBLIC_BLOG_TAG], revalidate: 60 },
+);
+
+function invalidatePublicBlogPosts() {
+  revalidateTag(PUBLIC_BLOG_TAG, { expire: 0 });
+}
 
 const DEFAULT_IMAGES = [
   "/blog-training.webp",
@@ -33,8 +45,11 @@ function parseMetadata(value) {
   }
 }
 
-function normalizeStatus(value) {
-  return value === "draft" ? "draft" : "published";
+function normalizeStatus(value, fallback = "approved") {
+  const status = typeof value === "string" ? value.toLowerCase().trim() : "";
+  // `published` is kept as a legacy alias for records created before moderation.
+  if (status === "published") return "approved";
+  return ["draft", "pending", "approved", "rejected"].includes(status) ? status : fallback;
 }
 
 function sanitizeCategory(value) {
@@ -143,6 +158,9 @@ function mapBlogPost(post) {
     author: getAuthorName(post.users),
     authorId: post.author_user_id ? toStringId(post.author_user_id) : "",
     primaryTag: typeof metadata.primaryTag === "string" ? metadata.primaryTag : "",
+    tags: Array.isArray(metadata.tags) ? metadata.tags.filter((tag) => typeof tag === "string") : [],
+    imageAlt: typeof metadata.imageAlt === "string" ? metadata.imageAlt : title,
+    imageCaption: typeof metadata.imageCaption === "string" ? metadata.imageCaption : "",
   };
 }
 
@@ -157,7 +175,8 @@ function normalizeBlogInput(body = {}) {
     typeof body.category === "string" ? body.category : metadata.category
   );
   const status = normalizeStatus(
-    typeof body.status === "string" ? body.status.toLowerCase() : metadata.status
+    typeof body.status === "string" ? body.status : metadata.status,
+    "approved"
   );
   const primaryTag =
     typeof body.primaryTag === "string" && body.primaryTag.trim()
@@ -203,8 +222,28 @@ function normalizeBlogInput(body = {}) {
       readTimeMinutes: Number.isFinite(readTimeValue)
         ? Math.max(1, Math.floor(readTimeValue))
         : estimateReadTime(content),
+      tags: Array.isArray(body.tags) ? body.tags.filter((tag) => typeof tag === "string" && tag.trim()).map((tag) => tag.trim()) : (Array.isArray(metadata.tags) ? metadata.tags : []),
+      imageAlt: typeof body.imageAlt === "string" ? body.imageAlt.trim() : (metadata.imageAlt || title),
+      imageCaption: typeof body.imageCaption === "string" ? body.imageCaption.trim() : (metadata.imageCaption || ""),
     },
   };
+}
+
+export async function listPublicBlogPosts() {
+  return getCachedPublicBlogPosts();
+}
+
+export async function listAuthorBlogPosts(authorUserId) {
+  const posts = await prisma.blog_post.findMany({
+    where: { author_user_id: BigInt(authorUserId) },
+    orderBy: { created_date: "desc" },
+    include: { users: { select: { user_id: true, first_name: true, last_name: true, full_name: true } } },
+  });
+  return posts.map(mapBlogPost);
+}
+
+export async function createCommunityBlogPost({ authorUserId, ...body }) {
+  return createAdminBlogPost({ ...body, authorUserId, status: "pending" });
 }
 
 async function findBlogPostOrNull(blogId) {
@@ -228,10 +267,44 @@ export async function getAdminBlogPostById(blogId) {
   return post ? mapBlogPost(post) : null;
 }
 
+export async function listPendingAdminBlogPosts() {
+  return listAdminBlogPosts({ status: "pending" });
+}
+
+export async function decidePendingAdminBlogPost(blogId, decision) {
+  if (decision !== "approve" && decision !== "reject") {
+    throw new Error("Choose approve or reject.");
+  }
+
+  const post = await findBlogPostOrNull(blogId);
+  if (!post) return { outcome: "not_found" };
+  if (mapBlogPost(post).status !== "pending") return { outcome: "conflict" };
+
+  // Compare the original metadata when writing so two reviewers cannot both decide.
+  const metadata = {
+    ...parseMetadata(post.medical_notes),
+    status: decision === "approve" ? "approved" : "rejected",
+  };
+  const updated = await prisma.blog_post.updateMany({
+    where: { blog_id: blogId, medical_notes: post.medical_notes },
+    data: { medical_notes: JSON.stringify(metadata) },
+  });
+  if (updated.count !== 1) return { outcome: "conflict" };
+  invalidatePublicBlogPosts();
+
+  return { outcome: "updated", blog: await getAdminBlogPostById(blogId) };
+}
+
 export async function listAdminBlogPosts({ search = "", status = "all", category = "all" } = {}) {
   const posts = await prisma.blog_post.findMany({
     orderBy: { created_date: "desc" },
-    include: {
+    select: {
+      blog_id: true,
+      author_user_id: true,
+      title: true,
+      content: true,
+      medical_notes: true,
+      created_date: true,
       users: {
         select: {
           user_id: true,
@@ -300,6 +373,8 @@ export async function createAdminBlogPost({ authorUserId, ...body }) {
     },
   });
 
+  if (metadata.status === "approved") invalidatePublicBlogPosts();
+
   return mapBlogPost(createdPost);
 }
 
@@ -346,6 +421,8 @@ export async function updateAdminBlogPost(blogId, body) {
     },
   });
 
+  if (mapBlogPost(existingPost).status === "approved" || metadata.status === "approved") invalidatePublicBlogPosts();
+
   return mapBlogPost(updatedPost);
 }
 
@@ -359,6 +436,8 @@ export async function deleteAdminBlogPost(blogId) {
   await prisma.blog_post.delete({
     where: { blog_id: blogId },
   });
+
+  if (mapBlogPost(existingPost).status === "approved") invalidatePublicBlogPosts();
 
   return true;
 }

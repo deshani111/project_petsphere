@@ -1,9 +1,15 @@
 import { prisma } from "../../lib/prisma";
 import { authorizeAdmin } from "../../lib/authorization";
+import { VERIFICATION_DOCUMENT_TYPES } from "../sitter/verification-documents";
+
+const pendingSitterDocumentFilters = VERIFICATION_DOCUMENT_TYPES.map((documentType) => ({
+  verification_documents: { some: { document_type: documentType } },
+}));
 
 function toAdminAccount(session) {
   return {
     id: session.sub,
+    loginAt: session.loginAt,
     firstName: session.firstName,
     lastName: session.lastName,
     fullName: session.fullName,
@@ -32,7 +38,12 @@ export async function getAdminDashboardData() {
     await Promise.all([
       prisma.users.count({ where: { role: "pet_owner" } }),
       prisma.users.count({ where: { role: "pet_sitter" } }),
-      prisma.pet_sitter.count({ where: { is_verified: false } }),
+      prisma.pet_sitter.count({
+        where: {
+          is_verified: false,
+          AND: pendingSitterDocumentFilters,
+        },
+      }),
       prisma.booking.count({ where: { status: { in: ["pending", "confirmed", "in_progress"] } } }),
       prisma.users.findMany({
         orderBy: { created_at: "desc" },
@@ -46,11 +57,23 @@ export async function getAdminDashboardData() {
           created_at: true,
         },
       }),
-      prisma.payment.findMany({
-        where: { status: "completed" },
-        select: { amount: true, payment_date: true },
-        orderBy: { payment_date: "asc" },
-      }),
+      prisma.$queryRaw`
+        SELECT to_char(bucket, 'YYYY-MM-DD') AS date,
+               SUM(amount)::double precision AS amount,
+               COUNT(*)::integer AS count
+        FROM (
+          SELECT CASE
+                   WHEN payment_date >= CURRENT_DATE - INTERVAL '365 days'
+                     THEN date_trunc('day', payment_date)
+                   ELSE date_trunc('month', payment_date)
+                 END AS bucket,
+                 amount
+          FROM payment
+          WHERE status = 'completed'
+        ) AS payment_buckets
+        GROUP BY bucket
+        ORDER BY bucket ASC
+      `,
       prisma.service_type.findMany({
         select: {
           name: true,
@@ -75,7 +98,10 @@ export async function getAdminDashboardData() {
         },
       }),
       prisma.pet_sitter.findMany({
-        where: { is_verified: false },
+        where: {
+          is_verified: false,
+          AND: pendingSitterDocumentFilters,
+        },
         orderBy: { users: { created_at: "desc" } },
         take: 5,
         select: {
@@ -110,7 +136,8 @@ export async function getAdminDashboardData() {
     })),
     revenue: payments.map((payment) => ({
       amount: Number(payment.amount),
-      date: payment.payment_date.toISOString(),
+      count: Number(payment.count),
+      date: payment.date,
     })),
     bookingsByService: services.map((service) => ({
       name: service.name,

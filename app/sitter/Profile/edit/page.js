@@ -16,7 +16,6 @@ import {
   AlertCircle,
   Briefcase,
   Bell,
-  Sparkles,
 } from "lucide-react";
 import styles from "./edit.module.css";
 
@@ -31,9 +30,6 @@ const emptyProfile = {
   notificationsEnabled: true,
   profileImage: "",
 };
-
-const DEFAULT_BIO =
-  "Professional pet sitter with over 8 years of experience. Certified in pet first aid and CPR. I provide a safe, loving environment for animals of all sizes and temperaments. Specializing in long walks, senior pet care, and high-energy dogs.";
 
 const documentTypes = [
   {
@@ -82,35 +78,33 @@ export default function EditProfilePage() {
         return body;
       })
       .then((d) => {
-        if (d.profile) {
-          setData({
-            fullName: d.profile.fullName || "",
-            email: d.profile.email || "",
-            phone: d.profile.phone || "",
-            city: d.profile.serviceArea || "",
-            address: d.profile.address || "",
-            bio: d.profile.bio || DEFAULT_BIO,
-            professionalTitle: d.profile.professionalTitle || "Pet Sitter",
-            notificationsEnabled: d.profile.notificationsEnabled !== false,
-            profileImage: d.profile.profileImage || "",
-          });
-          setProfileImagePreview(d.profile.profileImage || "/register-pet-care.jpg");
-          setServices(d.profile.services || []);
-          setVerificationStatus(d.profile.verificationStatus || "Not Submitted");
-          setDocuments(
-            Object.fromEntries(
-              (d.profile.documents || []).map((document) => [
-                document.type,
-                { url: document.url, preview: document.url },
-              ])
-            )
-          );
-        }
+        if (!d.profile) throw new Error("Missing profile");
+        setData({
+          fullName: d.profile.fullName || "",
+          email: d.profile.email || "",
+          phone: d.profile.phone || "",
+          city: d.profile.serviceArea || "",
+          address: d.profile.address || "",
+          bio: d.profile.bio || "",
+          professionalTitle: d.profile.professionalTitle || "Pet Sitter",
+          notificationsEnabled: d.profile.notificationsEnabled !== false,
+          profileImage: d.profile.profileImage || "",
+        });
+        setProfileImagePreview(d.profile.profileImage || "");
+        setServices(d.profile.services || []);
+        setVerificationStatus(d.profile.verificationStatus || "Not Submitted");
+        setDocuments(
+          Object.fromEntries(
+            (d.profile.documents || []).map((document) => [
+              document.type,
+              { url: document.url, preview: document.url },
+            ])
+          )
+        );
         setLoaded(true);
       })
       .catch(() => {
         setError("Unable to load your profile.");
-        setLoaded(true);
       });
   }, []);
 
@@ -166,6 +160,10 @@ export default function EditProfilePage() {
       return;
     }
 
+    if (!data.professionalTitle.trim()) {
+      setError("Please enter your professional title.");
+      return;
+    }
     if (!/^\S+@\S+\.\S+$/.test(data.email)) {
       setError("Please enter a valid email address.");
       return;
@@ -223,6 +221,12 @@ export default function EditProfilePage() {
     }
   }
 
+  if (!loaded) return <div className={styles.page}>
+    {error ? <div className={styles.errorBanner} role="alert">{error}
+      <button className={styles.cancelLink} onClick={() => window.location.reload()}>Retry</button>
+    </div> : <p role="status">Loading profile…</p>}
+  </div>;
+
   const isVerified = verificationStatus === "Verified";
 
   return (
@@ -240,13 +244,42 @@ export default function EditProfilePage() {
               <ArrowLeft size={16} />
             </Link>
             <div>
-              <h1 className={styles.headerTitle}>Edit Sitter Profile</h1>
-              <p className={styles.headerSubtitle}>
-                Update your public profile, contact details, and credentials.
-              </p>
+              <h1 className={styles.headerTitle}>Edit profile</h1>
             </div>
           </div>
 
+        </header>
+
+        {/* Photo Upload Area */}
+        <div className={styles.avatarSection}>
+          <div className={styles.avatarContainer}>
+            {profileImagePreview ? (
+              <img src={profileImagePreview} alt="Profile preview" className={styles.avatarImage} />
+            ) : (data.fullName.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase() || "PS")}
+          </div>
+          <div className={styles.avatarMeta}>
+            <strong>{data.fullName || "Your profile"}</strong>
+            <div className={styles.avatarActions}>
+              <button
+                type="button"
+                className={styles.uploadPhotoBtn}
+                onClick={() => profileImageInputRef.current?.click()}
+              >
+                <Camera size={14} />
+                {profileImagePreview ? "Change photo" : "Add photo"}
+              </button>
+            </div>
+            <p className={styles.avatarHint}>
+              JPG, PNG or WebP. Maximum file size 5MB.
+            </p>
+            <input
+              ref={profileImageInputRef}
+              className={styles.hiddenInput}
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              onChange={(e) => selectProfileImage(e.target.files?.[0])}
+            />
+          </div>
           <div className={styles.headerRight}>
             <span
               className={`${styles.statusBadge} ${
@@ -254,19 +287,11 @@ export default function EditProfilePage() {
               }`}
             >
               <span className={styles.statusDot} />
-              {isVerified ? "Verified Professional" : verificationStatus}
+              {isVerified ? "Verified" : verificationStatus}
             </span>
           </div>
-        </header>
+        </div>
 
-        {error && (
-          <div className={styles.errorBanner} role="alert">
-            <AlertCircle size={16} />
-            <span>{error}</span>
-          </div>
-        )}
-
-        {/* Form Body Layout */}
         <div className={styles.formLayout}>
           {/* Main Left Column */}
           <div className={styles.mainColumn}>
@@ -278,77 +303,44 @@ export default function EditProfilePage() {
                     <UserRound size={16} />
                   </div>
                   <div>
-                    <h2 className={styles.panelTitle}>Profile Information</h2>
+                    <h2 className={styles.panelTitle}>Personal details</h2>
                     <p className={styles.panelSubtitle}>
-                      Photo and primary public details visible to pet owners.
+                      Fields marked * are required.
                     </p>
                   </div>
-                </div>
-              </div>
-
-              {/* Photo Upload Area */}
-              <div className={styles.avatarSection}>
-                <div className={styles.avatarContainer}>
-                  <img
-                    src={profileImagePreview || "/register-pet-care.jpg"}
-                    alt="Current profile picture"
-                    className={styles.avatarImage}
-                  />
-                </div>
-                <div className={styles.avatarMeta}>
-                  <div className={styles.avatarActions}>
-                    <button
-                      type="button"
-                      className={styles.uploadPhotoBtn}
-                      onClick={() => profileImageInputRef.current?.click()}
-                    >
-                      <Camera size={14} />
-                      Change Photo
-                    </button>
-                  </div>
-                  <p className={styles.avatarHint}>
-                    JPG, PNG or WebP. Maximum file size 5MB.
-                  </p>
-                  <input
-                    ref={profileImageInputRef}
-                    className={styles.hiddenInput}
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    onChange={(e) => selectProfileImage(e.target.files?.[0])}
-                  />
                 </div>
               </div>
 
               {/* Input Fields Grid */}
               <div className={styles.formGrid}>
                 <div className={styles.field}>
-                  <label className={styles.fieldLabel}>
+                  <label htmlFor="fullName" className={styles.fieldLabel}>
                     Full Name <span className={styles.requiredAsterisk}>*</span>
                   </label>
                   <input
                     type="text"
                     className={styles.textInput}
                     placeholder="e.g. Jane Doe"
-                    value={data.fullName}
+                    id="fullName" required value={data.fullName}
                     onChange={(e) => change("fullName", e.target.value)}
                   />
                 </div>
 
                 <div className={styles.field}>
-                  <label className={styles.fieldLabel}>
+                  <label htmlFor="professionalTitle" className={styles.fieldLabel}>
                     Professional Title <span className={styles.requiredAsterisk}>*</span>
                   </label>
                   <input
                     type="text"
                     className={styles.textInput}
                     placeholder="e.g. Certified Dog Walker & Pet Sitter"
-                    value={data.professionalTitle}
+                    id="professionalTitle" required value={data.professionalTitle}
                     onChange={(e) => change("professionalTitle", e.target.value)}
                   />
                 </div>
 
                 <div className={styles.field}>
-                  <label className={styles.fieldLabel}>
+                  <label htmlFor="email" className={styles.fieldLabel}>
                     Email Address <span className={styles.requiredAsterisk}>*</span>
                   </label>
                   <div className={styles.inputWrapper}>
@@ -357,47 +349,47 @@ export default function EditProfilePage() {
                       type="email"
                       className={`${styles.textInput} ${styles.hasIcon}`}
                       placeholder="your.email@example.com"
-                      value={data.email}
+                      id="email" required value={data.email}
                       onChange={(e) => change("email", e.target.value)}
                     />
                   </div>
                 </div>
 
                 <div className={styles.field}>
-                  <label className={styles.fieldLabel}>Phone Number</label>
+                  <label htmlFor="phone" className={styles.fieldLabel}>Phone Number</label>
                   <div className={styles.inputWrapper}>
                     <Phone size={14} className={styles.inputIcon} />
                     <input
                       type="tel"
                       className={`${styles.textInput} ${styles.hasIcon}`}
                       placeholder="+94 77 123 4567"
-                      value={data.phone}
+                      id="phone" value={data.phone}
                       onChange={(e) => change("phone", e.target.value)}
                     />
                   </div>
                 </div>
 
                 <div className={styles.field}>
-                  <label className={styles.fieldLabel}>City / Service Area</label>
+                  <label htmlFor="city" className={styles.fieldLabel}>City / Service Area</label>
                   <div className={styles.inputWrapper}>
                     <MapPin size={14} className={styles.inputIcon} />
                     <input
                       type="text"
                       className={`${styles.textInput} ${styles.hasIcon}`}
                       placeholder="e.g. Colombo, Kandy, Galle"
-                      value={data.city}
+                      id="city" value={data.city}
                       onChange={(e) => change("city", e.target.value)}
                     />
                   </div>
                 </div>
 
                 <div className={styles.field}>
-                  <label className={styles.fieldLabel}>Physical Address</label>
+                  <label htmlFor="address" className={styles.fieldLabel}>Physical Address</label>
                   <input
                     type="text"
                     className={styles.textInput}
                     placeholder="Street address or residential area"
-                    value={data.address}
+                    id="address" value={data.address}
                     onChange={(e) => change("address", e.target.value)}
                   />
                 </div>
@@ -412,7 +404,7 @@ export default function EditProfilePage() {
                     <Briefcase size={16} />
                   </div>
                   <div>
-                    <h2 className={styles.panelTitle}>About & Experience</h2>
+                    <h2 className={styles.panelTitle}>About me</h2>
                     <p className={styles.panelSubtitle}>
                       Introduce your background, pet care qualifications, and daily routine.
                     </p>
@@ -421,7 +413,7 @@ export default function EditProfilePage() {
               </div>
 
               <div className={styles.field}>
-                <textarea
+                <textarea aria-label="About me"
                   className={styles.textarea}
                   rows={5}
                   maxLength={2000}
@@ -435,7 +427,7 @@ export default function EditProfilePage() {
               </div>
             </section>
 
-            {/* Identity Verification Panel */}
+            {/* Identity verification Panel */}
             <section className={styles.panel}>
               <div className={styles.panelHeader}>
                 <div className={styles.panelTitleWrap}>
@@ -445,7 +437,7 @@ export default function EditProfilePage() {
                   <div>
                     <h2 className={styles.panelTitle}>Identity Verification</h2>
                     <p className={styles.panelSubtitle}>
-                      Official identification required to maintain your PetSphere verified status.
+                      Provide all three images for verification. JPG, PNG or WebP, up to 5 MB each.
                     </p>
                   </div>
                 </div>
@@ -482,6 +474,7 @@ export default function EditProfilePage() {
                           <button
                             type="button"
                             className={styles.changePhotoOverlay}
+                            aria-label={`Change ${doc.label}`}
                             onClick={() => docInputRefs.current[doc.type]?.click()}
                           >
                             <Camera size={12} />
@@ -499,7 +492,7 @@ export default function EditProfilePage() {
                         </button>
                       )}
 
-                      {errorMsg && <p className={styles.docError}>{errorMsg}</p>}
+                      {errorMsg && <p role="alert" className={styles.docError}>{errorMsg}</p>}
                     </div>
                   );
                 })}
@@ -516,7 +509,7 @@ export default function EditProfilePage() {
 
           {/* Right Side Column */}
           <div className={styles.sideColumn}>
-            {/* Active Services Card */}
+            {/* Active services Card */}
             <section className={styles.panel}>
               <div className={styles.panelHeader}>
                 <div>
@@ -543,7 +536,7 @@ export default function EditProfilePage() {
 
               <div style={{ marginTop: 16 }}>
                 <Link href="/sitter/services" className={styles.manageServicesLink}>
-                  + Manage Services & Pricing
+                  Manage services and pricing
                 </Link>
               </div>
             </section>
@@ -573,7 +566,7 @@ export default function EditProfilePage() {
                 }}
               >
                 <div className={styles.preferenceInfo}>
-                  <span className={styles.preferenceTitle}>Booking Notifications</span>
+                  <span className={styles.preferenceTitle}><Bell size={16} /> Booking alerts</span>
                   <span className={styles.preferenceDesc}>
                     Receive alerts when clients send new booking requests.
                   </span>
@@ -588,23 +581,33 @@ export default function EditProfilePage() {
               </div>
             </section>
 
-            {/* Save / Cancel Footer Panel */}
-            <div className={styles.formFooter}>
-              <Link href="/sitter/Profile" className={styles.cancelLink}>
-                Cancel
-              </Link>
-              <button
-                type="button"
-                className={styles.saveBtn}
-                onClick={handleSave}
-                disabled={!loaded || saving}
-              >
-                {saving ? "Saving Changes..." : "Save Changes"}
-              </button>
-            </div>
           </div>
         </div>
+        <footer className={styles.sticky}>
+          {error && (
+            <div className={styles.errorBanner} role="alert">
+          <AlertCircle size={16} />
+          <span>{error}</span>
+            </div>
+          )}
+
+          {/* Save / Cancel Footer Panel */}
+          <div className={styles.formFooter}>
+            <Link href="/sitter/Profile" className={styles.cancelLink}>
+              Cancel
+            </Link>
+            <button
+              type="button"
+              className={styles.saveBtn}
+              onClick={handleSave}
+              disabled={!loaded || saving}
+            >
+              <Check size={16} /> {saving ? "Saving…" : "Save changes"}
+            </button>
+          </div>
+        </footer>
       </div>
     </div>
   );
 }
+

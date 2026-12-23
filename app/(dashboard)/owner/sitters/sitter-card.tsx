@@ -15,7 +15,7 @@ export type SitterListing = {
   publicMapLocation: ApprovedPublicMapLocation | null;
   isVerified: boolean;
   isAvailable: boolean;
-  rating: number;
+  rating: number | null;
   reviewCount: number;
   bio: string | null;
   location: string | null;
@@ -57,7 +57,7 @@ export function SitterCard({
   const [failedProfileImage, setFailedProfileImage] =
     useState<string | null>(null);
 
-  const hasReviews = sitter.reviewCount > 0 && sitter.rating > 0;
+  const hasReviews = sitter.reviewCount > 0 && sitter.rating != null;
 
   const services = sitter.services.filter((service) =>
     service.name.trim()
@@ -160,7 +160,7 @@ export function SitterCard({
                 size={11}
                 className="fill-amber-400 text-amber-400"
               />
-              {sitter.rating.toFixed(1)}
+              {sitter.rating?.toFixed(1)}
               <span>
                 ({sitter.reviewCount}{" "}
                 {sitter.reviewCount === 1 ? "review" : "reviews"})

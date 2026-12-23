@@ -7,6 +7,7 @@ import { use, useEffect, useMemo, useState, type ChangeEvent, type ReactNode } f
 import { useRouter } from "next/navigation";
 
 import { CalendarIcon, FileIcon, PawIcon } from "../../../../../components/owner-dashboard/dashboard-icons";
+import { ArrowLeft } from "lucide-react";
 
 import { combinePetNotes, parsePetNotes } from "../../../../../lib/pet-notes";
 import { SkeletonPage } from "../../../../../components/shared/skeleton";
@@ -456,10 +457,10 @@ export default function EditPetPage({ params }: { params: Promise<{ id: string }
   return shell(
     <main className="w-full px-4 py-5 sm:px-6 sm:py-7 lg:px-8">
       <div className="mx-auto max-w-6xl">
+      <Link href={`/owner/pets/${petId}`} className="mb-4 inline-flex h-10 items-center gap-2 rounded-xl border border-[#e7cecc] bg-white px-4 text-sm font-semibold text-[#8f3d42] shadow-sm transition hover:bg-[#fff5f3]"><ArrowLeft size={16} aria-hidden="true" />Back to pet profile</Link>
       <div className="mb-5">
         <div>
-          <Link href={`/owner/pets/${petId}`} className="mb-1 inline-flex text-xs text-[#8b7d7e] hover:text-[#ab3d42]">
-            My Pets&nbsp;›&nbsp;{pet.pet_name}
+          <Link href={`/owner/pets/${petId}`} className="hidden mb-1 inline-flex text-xs text-[#8b7d7e] hover:text-[#ab3d42]">
           </Link>
           <div className="flex items-center gap-2 text-[#4f4143]">
             <h1 className="page-title text-[#30272a]">
@@ -468,7 +469,7 @@ export default function EditPetPage({ params }: { params: Promise<{ id: string }
           </div>
         </div>
       </div>
-      <section className="w-full rounded-2xl border border-[#f0dada] bg-white p-4 shadow-[0_3px_16px_rgba(117,55,59,0.04)] sm:p-5">
+      <section className="w-full rounded-2xl border border-[#f0dada] bg-white p-4 sm:p-6">
         <div className="mb-5 rounded-xl border border-[#f0dada] bg-[#fffafa] p-4 sm:p-5">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:gap-5">
             <div className="relative mx-auto flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#f1dede] bg-[#fff2f1] text-[#b34b50] sm:mx-0 sm:size-24">
@@ -599,12 +600,12 @@ export default function EditPetPage({ params }: { params: Promise<{ id: string }
                     value={form.about}
                     onChange={(event) => setValue("about", event.target.value)}
                     onBlur={() => handleFieldBlur("about")}
-                    rows={6}
+                    rows={3}
                     className="mt-1 w-full rounded-md border border-[#eedddd] bg-white px-3 py-2 text-[14px] text-[#403537] outline-none focus:border-[#c96f73]"
                   />
                 </FieldGroup>
               </div>
-              <div className="rounded-2xl border border-[#f0dada] bg-white p-4 shadow-[0_2px_10px_rgba(117,55,59,0.03)] sm:p-5">
+              <div className="hidden rounded-2xl border border-[#f0dada] bg-white p-4 shadow-[0_2px_10px_rgba(117,55,59,0.03)] sm:p-5">
                 <h2 className="mb-4 flex items-center gap-2 text-[18px] font-semibold text-[#a63842]">
                   <FileIcon className="size-4" />
                   Medications &amp; Health Notes
@@ -632,7 +633,7 @@ export default function EditPetPage({ params }: { params: Promise<{ id: string }
                     value={form.care_instructions}
                     onChange={(event) => setValue("care_instructions", event.target.value)}
                     onBlur={() => handleFieldBlur("care_instructions")}
-                    rows={6}
+                    rows={3}
                     className="mt-1 w-full rounded-md border border-[#eedddd] bg-white px-3 py-2 text-[14px] text-[#403537] outline-none focus:border-[#c96f73]"
                   />
                 </FieldGroup>
@@ -730,7 +731,7 @@ export default function EditPetPage({ params }: { params: Promise<{ id: string }
               </section>
             </aside>
           </div>
-          <div className="mt-5 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+          <div className="sticky bottom-0 z-20 mt-5 flex flex-col-reverse gap-3 border-t border-[#f3e5e5] bg-[#fff8f7]/95 py-4 backdrop-blur-sm sm:flex-row sm:justify-end">
             <Link
               href={`/owner/pets/${petId}`}
               className="inline-flex h-10 items-center justify-center rounded-md border border-[#eedddd] bg-white px-5 text-[13px] font-medium text-[#7a6768] transition hover:bg-[#fff8f8]"

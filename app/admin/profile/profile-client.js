@@ -1,7 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import styles from "./page.module.css";
 
 function InlineIcon({ name }) {
@@ -91,72 +91,30 @@ function formatDate(value) {
   }).format(date);
 }
 
-function Field({ label, value, icon, fullWidth = false }) {
+function Field({ label, value, icon, tone = "neutral" }) {
   return (
-    <div className={`${styles.infoField} ${fullWidth ? styles.infoFieldWide : ""}`}>
-      <span className={styles.fieldIcon} aria-hidden="true">
-        <InlineIcon name={icon} />
-      </span>
-      <div>
-        <small>{label}</small>
-        <strong>{value}</strong>
-      </div>
-    </div>
-  );
-}
-
-function SummaryStat({ label, value, icon, tone = "neutral" }) {
-  return (
-    <div className={`${styles.summaryStat} ${styles[tone]}`}>
-      <span className={styles.statIcon} aria-hidden="true">
-        <InlineIcon name={icon} />
-      </span>
-      <div>
-        <small>{label}</small>
-        <strong>{value}</strong>
-      </div>
-    </div>
-  );
-}
-
-function SecurityTile({ label, value, icon, tone = "neutral", action, actionLabel, chips = [] }) {
-  return (
-    <div className={styles.securityTile}>
-      <div className={styles.securityTileHeader}>
-        <span className={`${styles.securityIcon} ${styles[tone]}`} aria-hidden="true">
-          <InlineIcon name={icon} />
-        </span>
-        <div>
-          <small>{label}</small>
-          <strong>{value}</strong>
-        </div>
-      </div>
-      {chips.length ? (
-        <div className={styles.permissionChips}>
-          {chips.map((chip) => (
-            <span key={chip}>{chip}</span>
-          ))}
-        </div>
-      ) : null}
-      {action ? (
-        <button type="button" className={styles.securityAction} onClick={action}>
-          {actionLabel}
-        </button>
-      ) : null}
+    <div className={styles.field}>
+      <dt><InlineIcon name={icon} />{label}</dt>
+      <dd className={styles[tone]}>{value}</dd>
     </div>
   );
 }
 
 function PasswordField({ id, label, value, onChange, visible, onToggle, error, autoComplete }) {
   return (
-    <label className={styles.passwordField} htmlFor={id}>
-      <span className={styles.inputLabel}>{label}</span>
+    <div className={styles.passwordField}>
+      <label htmlFor={id} className={styles.inputLabel}>{label}</label>
       <div className={`${styles.inputShell} ${error ? styles.inputError : ""}`}>
         <span className={styles.inputIcon} aria-hidden="true">
           <InlineIcon name="lock" />
         </span>
         <input
           id={id}
+          aria-invalid={Boolean(error)}
+          aria-describedby={[
+            error && id + "-error",
+            id === "newPassword" && "password-rules",
+          ].filter(Boolean).join(" ") || undefined}
           type={visible ? "text" : "password"}
           value={value}
           onChange={onChange}
@@ -172,8 +130,8 @@ function PasswordField({ id, label, value, onChange, visible, onToggle, error, a
           {visible ? "Hide" : "Show"}
         </button>
       </div>
-      {error && <small className={styles.errorText}>{error}</small>}
-    </label>
+      {error && <small id={id + "-error"} className={styles.errorText}>{error}</small>}
+    </div>
   );
 }
 
@@ -268,8 +226,17 @@ export default function ProfileClient({ data, notice = "" }) {
   );
 
   const accountCreated = formatDate(data.profile.createdAt);
-  const profileBadge = data.profile.isVerified ? "ADMIN" : "PENDING";
-  const systemStatus = data.platformStatus.systemLabel || "Operational";
+  const { profile, personalInfo, platformStatus } = data;
+  const loginTime = profile.lastLogin
+    ? new Intl.DateTimeFormat("en-GB", {
+        dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Colombo",
+      }).format(new Date(profile.lastLogin)) + " (Sri Lanka)"
+    : "Not recorded";
+
+  useEffect(() => {
+    if (!passwordTouched || submittingPassword) return;
+    modalRef.current?.querySelector('input[aria-invalid="true"]')?.focus();
+  }, [passwordErrors, passwordTouched, submittingPassword]);
 
   function openPasswordModal() {
     setPasswordMessage("");
@@ -362,113 +329,67 @@ export default function ProfileClient({ data, notice = "" }) {
 
   return (
     <section className={styles.page}>
-      <div className={styles.breadcrumbs}>
-        <span>Dashboard</span>
-        <span>›</span>
-        <strong>My Profile</strong>
-      </div>
+      <h1>My profile</h1>
+      {banner && <div className={styles.successBanner} role="status">{banner}</div>}
 
-      <header className={styles.header}>
-        <div>
-          <h1>Admin Profile</h1>
-          <p>Manage your profile information and account settings.</p>
+      <header className={styles.banner}>
+        <span className={styles.avatar} aria-hidden="true">{profile.initials}</span>
+        <div className={styles.identity}>
+          <h2>{profile.fullName}</h2>
+          <p>{profile.email}</p>
+          <span className={styles.badge}><InlineIcon name="shield" />{personalInfo.adminRole}</span>
         </div>
       </header>
 
-      {banner && <div className={styles.successBanner} role="status">{banner}</div>}
+      <div className={styles.columns}>
+        <section className={styles.card}>
+          <h2>Personal information</h2>
+          <dl className={styles.details}>
+            <Field label="Full name" value={personalInfo.fullName} icon="user" />
+            <Field label="Staff ID" value={personalInfo.staffId} icon="shield" />
+            <Field label="Email address" value={personalInfo.email} icon="mail" />
+            <Field label="Location" value={profile.location} icon="pin" />
+            <Field label="Admin role" value={personalInfo.adminRole} icon="shield" />
+            <Field label="Account created" value={accountCreated} icon="calendar" />
+          </dl>
+        </section>
 
-      <div className={styles.summaryGrid}>
-        <article className={styles.profileCard}>
-          <div className={styles.profileHero}>
-            <div className={styles.avatarWrap}>
-              <span className={styles.avatar}>{data.profile.initials}</span>
-            </div>
-            <div className={styles.profileMeta}>
-              <h2>{data.profile.fullName}</h2>
-              <p>{data.profile.email}</p>
-              <span className={styles.profileRoleBadge}>{profileBadge}</span>
-            </div>
-          </div>
-        </article>
-
-        <article className={styles.statusCard}>
-          <div className={styles.cardHeader}>
-            <span className={styles.sectionIcon} aria-hidden="true">
-              <InlineIcon name="shield" />
-            </span>
-            <div>
-              <h3>Platform Status</h3>
-              <p>Quick snapshot of the admin platform.</p>
-            </div>
-          </div>
-
-          <div className={styles.statusGrid}>
-            <SummaryStat label="System Status" value={systemStatus} icon="check" tone="success" />
-            <SummaryStat label="Pending Audits" value={String(data.platformStatus.pendingAudits)} icon="clock" tone="warning" />
-            <SummaryStat label="Last Login" value={data.profile.lastLogin} icon="calendar" tone="neutral" />
-          </div>
-        </article>
+        <section className={styles.card}>
+          <h2>Account &amp; security</h2>
+          <dl className={styles.security}>
+            <Field label="Account status" value={profile.accountStatus} icon="user"
+              tone={profile.accountStatus === "active" ? "success" : "warning"} />
+            <Field label="Email verification" icon="mail"
+              value={profile.emailVerified == null ? "Unknown" : profile.emailVerified ? "Verified" : "Unverified"}
+              tone={profile.emailVerified ? "success" : "warning"} />
+            <Field label="Last login (this session)" value={loginTime} icon="clock" />
+          </dl>
+          <h3>Permissions</h3>
+          <ul className={styles.permissions}>
+            <li>User management</li>
+            <li>Booking management</li>
+            <li>Marketplace moderation</li>
+          </ul>
+          <button type="button" className={styles.securityAction} onClick={openPasswordModal}>
+            <InlineIcon name="lock" />Change Password
+          </button>
+        </section>
       </div>
 
-      <article className={styles.infoCard}>
-        <div className={styles.cardHeader}>
-          <span className={styles.sectionIcon} aria-hidden="true">
-            <InlineIcon name="user" />
-          </span>
-          <div>
-            <h3>Personal Information</h3>
-            <p>Update the information displayed on your administrator profile.</p>
-          </div>
-          <Link href="/admin/profile/edit" className={styles.editButton}>
-            <InlineIcon name="edit" />
-            Edit Profile
-          </Link>
-        </div>
+      <section className={styles.card}>
+        <h2>Platform overview</h2>
+        <dl className={styles.overview}>
+          <Field label="Dashboard data" value={platformStatus.systemLabel}
+            icon={platformStatus.systemLabel === "Available" ? "check" : "clock"}
+            tone={platformStatus.systemLabel === "Available" ? "success" : "warning"} />
+          <Field label="Pending bookings" value={platformStatus.pendingBookings ?? "Unavailable"}
+            icon="calendar" tone={platformStatus.pendingBookings === 0 ? "neutral" : "warning"} />
+          <Field label="Pending payments" value={platformStatus.pendingPayments ?? "Unavailable"}
+            icon="clock" tone={platformStatus.pendingPayments === 0 ? "neutral" : "warning"} />
+        </dl>
+      </section>
 
-        <div className={styles.infoGrid}>
-          <Field label="Full Name" value={data.personalInfo.fullName} icon="user" />
-          <Field label="Email Address" value={data.personalInfo.email} icon="mail" />
-          <Field label="Location" value={data.profile.location} icon="pin" />
-          <Field label="Admin Role" value={data.personalInfo.adminRole} icon="shield" />
-          <Field label="Staff ID" value={data.personalInfo.staffId} icon="calendar" />
-        </div>
-      </article>
-
-      <article className={styles.securityCard}>
-        <div className={styles.cardHeader}>
-          <span className={styles.sectionIcon} aria-hidden="true">
-            <InlineIcon name="lock" />
-          </span>
-          <div>
-            <h3>Account &amp; Security</h3>
-            <p>Overview of account health and permissions.</p>
-          </div>
-        </div>
-
-        <div className={styles.securityGrid}>
-          <SecurityTile label="Account Status" value="Active" icon="user" tone="success" />
-          <SecurityTile label="Email Verification" value="Verified" icon="check" tone="success" />
-          <SecurityTile
-            label="Password Security"
-            value="Password is securely protected"
-            icon="lock"
-            tone="neutral"
-            action={openPasswordModal}
-            actionLabel="Change Password"
-          />
-          <SecurityTile label="Last Login" value={data.profile.lastLogin} icon="clock" tone="neutral" />
-          <SecurityTile label="Account Created" value={accountCreated} icon="calendar" tone="neutral" />
-          <SecurityTile
-            label="Role & Permissions"
-            value="ADMIN"
-            icon="shield"
-            tone="success"
-            chips={["User Management", "Booking Management", "Marketplace Moderation"]}
-          />
-        </div>
-      </article>
-
-      {passwordOpen && (
+      {passwordOpen && typeof document !== "undefined" && createPortal((
         <div
           className={styles.modalBackdrop}
           role="presentation"
@@ -530,7 +451,7 @@ export default function ProfileClient({ data, notice = "" }) {
                 autoComplete="new-password"
               />
 
-              <ul className={styles.requirements}>
+              <ul id="password-rules" className={styles.requirements}>
                 <ModalRequirement ok={passwordChecks.length}>At least 8 characters</ModalRequirement>
                 <ModalRequirement ok={passwordChecks.upper}>One uppercase letter</ModalRequirement>
                 <ModalRequirement ok={passwordChecks.lower}>One lowercase letter</ModalRequirement>
@@ -560,7 +481,7 @@ export default function ProfileClient({ data, notice = "" }) {
             </form>
           </section>
         </div>
-      )}
+      ), document.body)}
     </section>
   );
 }

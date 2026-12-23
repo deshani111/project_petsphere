@@ -1,26 +1,196 @@
-"use client";
-import Link from 'next/link';
-import {BookingStatusBadge} from '../../../../components/bookings/booking-status-badge';
-import {useMemo,useState} from 'react';
-import {ArrowUpRight,CalendarDays,ChevronLeft,ChevronRight,Clock3,PawPrint,Plus,ReceiptText,Search,X} from 'lucide-react';
-import styles from '../payments/payments.module.css';
-import local from './bookings-list.module.css';
-export type BookingRow={id:string;sitter:string;pet:string;service:string;servicePricing:string[];dates:string;status:string;amount:string};
-const labels:Record<string,string>={pending:'Pending',confirmed:'Confirmed',in_progress:'In progress',completed:'Completed',cancelled:'Cancelled',rejected:'Rejected'};
-const filters=['All','Pending','Confirmed','In progress','Completed','Rejected','Cancelled'];
-export function BookingTable({bookings}:{bookings:BookingRow[]}){
- const [filter,setFilter]=useState('All'),[search,setSearch]=useState(''),[page,setPage]=useState(1);
- const filtered=useMemo(()=>bookings.filter(b=>(filter==='All'||(labels[b.status]??b.status)===filter)&&[b.id,b.sitter,b.pet,b.service].join(' ').toLowerCase().includes(search.trim().toLowerCase())),[bookings,filter,search]);
- const pages=Math.max(1,Math.ceil(filtered.length/6)),current=Math.min(page,pages),rows=filtered.slice((current-1)*6,current*6);
- const count=(statuses:string[])=>bookings.filter(b=>statuses.includes(b.status)).length;
- return <main className={styles.page}>
-  <header className={styles.heading}><div><p className={styles.eyebrow}>THEIR CARE, ALL IN ONE PLACE</p><h1>My bookings</h1><p className={styles.subtitle}>From the first hello to a happy homecoming.</p></div><div className={styles.actions}><Link href="/owner/payments" className={styles.outline}><ReceiptText size={14}/> Payment history</Link><Link href="/owner/bookings/new" className={styles.primary}><Plus size={15}/> New booking</Link></div></header>
-  <div className={styles.stats}>{[{label:'All bookings',value:bookings.length,caption:'Your complete care history',icon:PawPrint,tone:'rose'},{label:'Confirmed & ongoing',value:count(['confirmed','in_progress']),caption:'Accepted stays and appointments',icon:CalendarDays,tone:'green'},{label:'Awaiting a response',value:count(['pending']),caption:'Requests sent to your sitters',icon:Clock3,tone:'amber'}].map(({label,value,caption,icon:Icon,tone})=><section key={label} className={`${styles.stat} ${tone==='rose'?styles.featuredStat:''}`}><span className={`${styles.statIcon} ${styles[tone]}`}><Icon size={20}/></span><div><p>{label}</p><strong>{value.toString().padStart(2,'0')}</strong><small>{caption}</small></div></section>)}</div>
-  <section className={`${styles.card} ${styles.historyCard}`} aria-label="Your bookings"><div className={styles.toolbar}><div><h2>Your care plans <span>{bookings.length}</span></h2><p>Track requests, check details, and keep in touch.</p></div><label className={styles.search}><Search size={15}/><input aria-label="Search bookings" placeholder="Search sitter, pet or booking" value={search} onChange={e=>{setSearch(e.target.value);setPage(1);}}/></label></div>
-   <div className={styles.quickFilters} aria-label="Booking filters">{filters.map(value=><button key={value} className={filter===value?styles.activeFilter:''} aria-pressed={filter===value} onClick={()=>{setFilter(value);setPage(1);}}>{value==='All'?'All bookings':value}<span>{value==='All'?bookings.length:bookings.filter(b=>(labels[b.status]??b.status)===value).length}</span></button>)}{(search||filter!=='All')&&<button className={styles.clearFilter} onClick={()=>{setFilter('All');setSearch('');setPage(1);}}><X size={12}/> Clear filters</button>}</div>
-   {!!rows.length&&<div className={styles.tableWrap}><table className={`${styles.table} ${styles.historyTable} ${local.table}`}><thead><tr><th>Booking / sitter</th><th>Your companions & care</th><th>Care dates</th><th>Amount</th><th>Status</th><th className={styles.last}>Details</th></tr></thead><tbody>{rows.map(b=><tr key={b.id} className={styles.clickableRow}><td><div className={styles.paymentCell}><span className={styles.receiptIcon}><CalendarDays size={18}/></span><div><Link className={`${styles.description} ${styles.stretchedLink}`} href={'/owner/bookings/'+b.id}>{b.sitter}</Link><small>Booking #{b.id}</small></div></div></td><td data-label="Companions & care"><span className={local.pets}><PawPrint size={12}/>{b.pet}</span><small className={local.service}>{b.service}</small>{b.servicePricing.map((line,index)=><small className={local.service} key={`${b.id}-${index}`}>{line}</small>)}</td><td data-label="Care dates"><span className={local.dates}>{b.dates}</span></td><td data-label="Amount" className={styles.amount}>{b.amount}</td><td><BookingStatusBadge status={b.status} label={labels[b.status]??b.status}/></td><td className={styles.last}><Link className={styles.invoiceLink} href={'/owner/bookings/'+b.id} aria-label={'View booking '+b.id}>View <ArrowUpRight size={13}/></Link></td></tr>)}</tbody></table></div>}
-   {!rows.length&&<div className={styles.empty}><span><PawPrint size={26}/></span><h3>{bookings.length?'No matching care plans':'A little care starts here'}</h3><p>{bookings.length?'Try another search or choose a different booking status.':'Find a sitter and plan your companion’s next stay, walk, or appointment.'}</p>{!bookings.length&&<Link href="/owner/bookings/new">Find your next sitter <ArrowUpRight size={14}/></Link>}</div>}
-   <footer className={styles.pagination}><span>{filtered.length?`${(current-1)*6+1}–${Math.min(current*6,filtered.length)} of ${filtered.length}`:'0'} bookings</span><div><button aria-label="Previous page" disabled={current===1} onClick={()=>setPage(current-1)}><ChevronLeft size={15}/></button><span>Page {current} of {pages}</span><button aria-label="Next page" disabled={current===pages} onClick={()=>setPage(current+1)}><ChevronRight size={15}/></button></div></footer>
-  </section>
- </main>;
+﻿"use client";
+
+import Image from "next/image";
+import Link from "next/link";
+import { useMemo, useState } from "react";
+import {
+  ArrowUpRight, CalendarCheck, CalendarDays, ChevronLeft, ChevronRight,
+  Clock3, PawPrint, Plus, ReceiptText, Search, X,
+} from "lucide-react";
+import { BookingStatusBadge } from "../../../../components/bookings/booking-status-badge";
+import styles from "./bookings-list.module.css";
+
+export type BookingRow = {
+  id: string;
+  sitter: string;
+  sitterPhoto?: string | null;
+  pet: string;
+  service: string;
+  dates: string;
+  status: string;
+  amount: string;
+};
+
+const statuses = [
+  ["all", "All"], ["pending", "Pending"], ["confirmed", "Confirmed"],
+  ["upcoming", "Upcoming"], ["in_progress", "In progress"], ["completed", "Completed"],
+  ["rejected", "Rejected"], ["cancelled", "Cancelled"],
+] as const;
+
+type StatusFilter = (typeof statuses)[number][0];
+const pageSize = 6;
+
+function statusKey(status: string) {
+  const value = status.trim().toLowerCase();
+  if (value === "canceled") return "cancelled";
+  if (value === "declined") return "rejected";
+  return value;
+}
+
+function BookingAvatar({ photo, sitter }: { photo?: string | null; sitter: string }) {
+  const [failedPhoto, setFailedPhoto] = useState<string | null>(null);
+  const initials = sitter.trim().split(/\s+/).slice(0, 2).map((name) => name[0]).join("").toUpperCase();
+  return (
+    <span className={styles.avatar} aria-hidden="true">
+      {photo && photo !== failedPhoto ? (
+        <Image src={photo} alt="" fill unoptimized onError={() => setFailedPhoto(photo)} />
+      ) : initials || <PawPrint size={19} />}
+    </span>
+  );
+}
+
+export function BookingTable({ bookings }: { bookings: BookingRow[] }) {
+  const [filter, setFilter] = useState<StatusFilter>("all");
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+
+  const { counts, matching, upcoming, pendingCount, hasUpcoming } = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    const counts = new Map<string, number>();
+    const matching: BookingRow[] = [];
+    let upcoming = 0;
+    let pendingCount = 0;
+    let hasUpcoming = false;
+
+    for (const booking of bookings) {
+      const status = statusKey(booking.status);
+      if (["confirmed", "upcoming", "in_progress"].includes(status)) upcoming++;
+      if (status === "pending") pendingCount++;
+      if (status === "upcoming") hasUpcoming = true;
+      if (![booking.id, booking.sitter, booking.pet, booking.service].join(" ").toLowerCase().includes(query)) continue;
+      counts.set("all", (counts.get("all") ?? 0) + 1);
+      counts.set(status, (counts.get(status) ?? 0) + 1);
+      if (filter === "all" || status === filter) matching.push(booking);
+    }
+    return { counts, matching, upcoming, pendingCount, hasUpcoming };
+  }, [bookings, filter, search]);
+
+  const pageCount = Math.max(1, Math.ceil(matching.length / pageSize));
+  const currentPage = Math.min(page, pageCount);
+  const first = (currentPage - 1) * pageSize;
+  const rows = matching.slice(first, first + pageSize);
+  const pageNumbers = [...new Set([1, currentPage - 1, currentPage, currentPage + 1, pageCount])]
+    .filter((number) => number >= 1 && number <= pageCount);
+
+  function clearFilters() {
+    setSearch("");
+    setFilter("all");
+    setPage(1);
+  }
+
+  return (
+    <main className={styles.page}>
+      <div className={styles.content}>
+        <header className={styles.heading}>
+          <h1>My bookings</h1>
+          <div className={styles.actions}>
+            <Link href="/owner/payments" className={styles.secondary}><ReceiptText size={17} /> Payment history</Link>
+            <Link href="/owner/bookings/new" className={styles.primary}><Plus size={18} /> New booking</Link>
+          </div>
+        </header>
+
+        <section className={styles.summary} aria-label="Booking summary">
+          {[
+            { label: "Total bookings", value: bookings.length, icon: CalendarDays, tone: styles.rose },
+            { label: "Confirmed & ongoing", value: upcoming, icon: CalendarCheck, tone: styles.mint },
+            { label: "Awaiting response", value: pendingCount, icon: Clock3, tone: styles.gold },
+          ].map(({ label, value, icon: Icon, tone }) => (
+            <div key={label}>
+              <span className={tone}><Icon size={22} /></span>
+              <div>{label}<strong>{value}</strong></div>
+            </div>
+          ))}
+        </section>
+
+        {bookings.length > 0 && (
+          <div className={styles.toolbar}>
+            <div className={styles.filters} role="group" aria-label="Filter bookings by status">
+              {statuses.filter(([value]) => value !== "upcoming" || filter === value || hasUpcoming).map(([value, label]) => (
+                <button key={value} type="button" aria-pressed={filter === value} onClick={() => {
+                  setFilter(value);
+                  setPage(1);
+                }}>{label}<span>{counts.get(value) ?? 0}</span></button>
+              ))}
+            </div>
+            <div className={styles.search}>
+              <Search size={17} aria-hidden="true" />
+              <input type="search" aria-label="Search bookings" placeholder="Search bookings" value={search}
+                onChange={(event) => { setSearch(event.target.value); setPage(1); }} />
+              {search && <button type="button" aria-label="Clear search" onClick={() => {
+                setSearch("");
+                setPage(1);
+              }}><X size={16} /></button>}
+            </div>
+          </div>
+        )}
+
+        <section className={styles.panel} aria-label="Your bookings">
+          {rows.length > 0 ? (
+            <ul className={styles.list}>
+              {rows.map((booking) => (
+                <li key={booking.id}>
+                  <Link href={`/owner/bookings/${booking.id}`} className={styles.row}
+                    aria-label={`View booking ${booking.id}: ${booking.service} for ${booking.pet}`}>
+                    <BookingAvatar photo={booking.sitterPhoto} sitter={booking.sitter} />
+                    <div className={styles.identity}>
+                      <h2>{booking.service}</h2>
+                      <p>{booking.pet} <span aria-hidden="true">·</span> {booking.sitter}</p>
+                    </div>
+                    <span className={styles.dates}><CalendarDays size={16} />{booking.dates}</span>
+                    <div className={styles.total}>
+                      <BookingStatusBadge status={statusKey(booking.status)} label={statusKey(booking.status) === "upcoming" ? "Upcoming" : undefined} />
+                      <strong>{booking.amount}</strong>
+                    </div>
+                    <ArrowUpRight size={18} className={styles.arrow} aria-hidden="true" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <div className={styles.empty}>
+              <span className={styles.rose}>{bookings.length ? <Search size={24} /> : <PawPrint size={24} />}</span>
+              <h2>{bookings.length ? "No matching bookings" : "No bookings yet"}</h2>
+              <p>{bookings.length ? "Try a different search or status." : "Find care for your pet and track it here."}</p>
+              {bookings.length ? (
+                <button type="button" className={styles.secondary} onClick={clearFilters}>Clear filters</button>
+              ) : (
+                <Link className={styles.primary} href="/owner/bookings/new"><Plus size={18} /> New booking</Link>
+              )}
+            </div>
+          )}
+
+          {bookings.length > 0 && (
+            <footer className={styles.footer}>
+              <p role="status">{rows.length > 0 ? `Showing ${first + 1}–${first + rows.length} of ${matching.length} bookings` : "0 bookings found"}</p>
+              {pageCount > 1 && (
+                <nav aria-label="Booking pagination" className={styles.pagination}>
+                  <button type="button" aria-label="Previous page" disabled={currentPage === 1}
+                    onClick={() => setPage(currentPage - 1)}><ChevronLeft size={17} /></button>
+                  {pageNumbers.map((number, index) => (
+                    <span key={number}>
+                      {index > 0 && number - pageNumbers[index - 1] > 1 && <span aria-hidden="true">…</span>}
+                      <button type="button" aria-label={`Page ${number}`} aria-current={number === currentPage ? "page" : undefined}
+                        onClick={() => setPage(number)}>{number}</button>
+                    </span>
+                  ))}
+                  <button type="button" aria-label="Next page" disabled={currentPage === pageCount}
+                    onClick={() => setPage(currentPage + 1)}><ChevronRight size={17} /></button>
+                </nav>
+              )}
+            </footer>
+          )}
+        </section>
+      </div>
+    </main>
+  );
 }

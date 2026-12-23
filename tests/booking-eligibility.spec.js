@@ -8,8 +8,8 @@ test('booking cards enforce service and species eligibility without changing the
  await page.route('**/api/pets',r=>r.fulfill({json:[{pet_id:'1',pet_name:'Cooper',species:'Dog',breed:'Retriever',age:4,weight_kg:'25',photo:null},{pet_id:'2',pet_name:'Misty',species:'Cat',breed:'Cat',age:3,weight_kg:'4',photo:null}]}));
  await page.route('**/api/bookings/quote',r=>r.fulfill({status:400,json:{message:'Complete dates to see the total.'}}));
  await page.goto('/design-preview/booking-form?draftId='+id);
- await expect(page.getByRole('button',{name:/Grooming/})).toBeDisabled();await expect(page.getByRole('button',{name:/Training/})).toBeDisabled();
- await expect(page.getByText("This sitter doesn't provide this service.",{exact:true})).toHaveCount(2);
+ await expect(page.getByRole('button',{name:/Grooming/})).toHaveCount(0);await expect(page.getByRole('button',{name:/Training/})).toHaveCount(0);
+ await expect(page.getByRole('button',{name:/Walking/})).toBeVisible();await expect(page.getByRole('button',{name:/Boarding/})).toBeVisible();
  await page.getByRole('button',{name:/Walking/}).click();await expect(page.getByRole('button',{name:/Walking/})).toHaveAttribute('aria-pressed','true');await expect(page.getByRole('button',{name:/Boarding/})).toHaveAttribute('aria-pressed','true');
  await page.goto('/design-preview/booking-form/pet?draftId='+id);
  await expect(page.getByRole('button',{name:/Misty/})).toBeDisabled();await expect(page.getByText("This sitter doesn't accept cats.",{exact:true})).toBeVisible();await page.getByRole('button',{name:/Cooper/}).click();await expect(page.getByRole('button',{name:/Cooper/})).toHaveAttribute('aria-pressed','true');

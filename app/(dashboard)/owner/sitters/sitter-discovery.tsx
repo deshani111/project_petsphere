@@ -235,7 +235,7 @@ export default function SitterDiscovery() {
         serviceMatch &&
         (!availableOnly || sitter.isAvailable) &&
         (minRating === 0 ||
-          (sitter.reviewCount > 0 && sitter.rating >= minRating))
+          (sitter.reviewCount > 0 && sitter.rating != null && sitter.rating >= minRating))
       );
     });
 
@@ -253,11 +253,11 @@ export default function SitterDiscovery() {
       }
 
       if (sortBy === "rating") {
-        return b.rating - a.rating || b.reviewCount - a.reviewCount;
+        return (b.rating ?? 0) - (a.rating ?? 0) || b.reviewCount - a.reviewCount;
       }
 
       if (sortBy === "reviews") {
-        return b.reviewCount - a.reviewCount || b.rating - a.rating;
+        return b.reviewCount - a.reviewCount || (b.rating ?? 0) - (a.rating ?? 0);
       }
 
       return 0;

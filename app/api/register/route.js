@@ -10,15 +10,61 @@ import {
   sendVerificationEmail,
 } from "../../../modules/auth/email.service";
 import { issueEmailVerificationToken } from "../../../modules/auth/verification.service";
-import {
-  isValidEmail,
-  isValidPhoneNumber,
-  isValidPassword,
-  isPasswordSameAsEmail,
-  normalizeRole,
-} from "../../../modules/auth/auth.validation";
+import { consumeRateLimit, rateLimitExceeded } from "../../../lib/security-rate-limit";
+
+const roleMap = {
+  owner: "pet_owner",
+  sitter: "pet_sitter",
+  pet_owner: "pet_owner",
+  pet_sitter: "pet_sitter",
+};
+
+function isValidEmail(email) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+}
+
+function isValidPhoneNumber(phoneNumber) {
+  return /^[+0-9()\-\s]{8,20}$/.test(phoneNumber);
+}
+
+function isValidPassword(password) {
+  return (
+    password.length >= 8 &&
+    password.length <= 16 &&
+    /[A-Z]/.test(password) &&
+    /[a-z]/.test(password) &&
+    /[^A-Za-z0-9\s]/.test(password)
+  );
+}
+
+function isPasswordSameAsEmail(password, email) {
+  return password.trim().toLowerCase() === email;
+}
+
+function normalizeRole(role) {
+  const normalizedRole = role.toLowerCase();
+  return roleMap[normalizedRole] || "";
+}
 
 export async function POST(request) {
+  const registrationBody = await request.clone().json().catch(() => null);
+  const registrationEmail =
+    typeof registrationBody?.email === "string"
+      ? registrationBody.email.trim().toLowerCase()
+      : null;
+  const registrationLimit = await consumeRateLimit({
+    request,
+    scope: "auth.register",
+    accountKey: registrationEmail,
+    limit: 5,
+    windowSeconds: 60 * 60,
+  });
+  if (!registrationLimit.allowed) {
+    return rateLimitExceeded(
+      NextResponse.json({ message: "Too many registration attempts. Please try again later." }, { status: 429 }),
+      registrationLimit.retryAfterSeconds,
+    );
+  }
   let body;
 
   try {

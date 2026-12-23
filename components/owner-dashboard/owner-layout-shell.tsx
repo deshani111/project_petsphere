@@ -1,5 +1,5 @@
-import type { ReactNode } from "react";
-import { DashboardHeader } from "./dashboard-header";
+﻿import type { ReactNode } from "react";
+import { DashboardHeader, DashboardHeaderActions } from "./dashboard-header";
 import { OwnerSidebar } from "./owner-sidebar";
 import { getCurrentSession } from "../../lib/session";
 
@@ -10,8 +10,8 @@ export default async function OwnerLayoutShell({ children }: { children: ReactNo
     : "Pet Owner";
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#fff8f7] lg:flex-row">
-      <OwnerSidebar />
+    <div className="owner-radius-scope flex min-h-screen flex-col bg-[#fff8f7] lg:flex-row">
+      <OwnerSidebar scrollable={false} mobileActions={<DashboardHeaderActions userName={userName} />} />
       <div className="min-w-0 flex-1">
         <DashboardHeader userName={userName} />
         {children}

@@ -166,6 +166,7 @@ async function seedEarnings() {
     }
 
     const date = daysAgo(row.dayOffset);
+    const endDate = row.hasEndDate ? daysAgo(row.dayOffset - 2) : null;
     const booking = await prisma.booking.create({
       data: {
         owner_id: owner.owner_id,
@@ -173,8 +174,9 @@ async function seedEarnings() {
         pet_id: pet.pet_id,
         service_type_id: serviceType.service_type_id,
         start_date: date,
-        end_date: row.hasEndDate ? daysAgo(row.dayOffset - 2) : null,
+        end_date: endDate,
         status: row.status === "pending" ? "pending" : row.status === "refunded" ? "cancelled" : "completed",
+        completed_at: row.status === "completed" ? (endDate ?? date) : null,
         total_amount: row.amount,
         notes: `Seed booking for ${row.serviceType}.`,
         booking_date: date,

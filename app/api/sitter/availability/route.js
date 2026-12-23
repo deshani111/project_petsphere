@@ -33,29 +33,14 @@ function validateSlots(slots) {
 }
 
 export async function GET() {
-  const sitter = await getCurrentSitter();
-  if (!sitter) {
-    return NextResponse.json({ message: "Sitter access is required." }, { status: 401 });
-  }
+  try {
+    const sitter = await getCurrentSitter();
+    if (!sitter) {
+      return NextResponse.json({ message: "Sitter access is required." }, { status: 401 });
+    }
 
   const activeRows = await prisma.pet_sitter_service.findMany({
-    where: {
-      sitter_id: sitter.sitter_id,
-      is_active: true,
-      service_type: {
-        name: {
-          in: [
-            "Pet Sitting",
-            "Pet Boarding",
-            "Pet Training",
-            "Pet Grooming",
-            "Dog Walking",
-            "Training Session",
-            "Grooming Session",
-          ],
-        },
-      },
-    },
+    where: { sitter_id: sitter.sitter_id, is_active: true, price: { gt: 0 } },
     include: { service_type: true },
     orderBy: { service_type_id: "asc" },
   });
@@ -65,6 +50,7 @@ export async function GET() {
     name: row.service_type.name,
     description: row.service_type.description || "",
     price: Number(row.price),
+    unit: row.pricing_unit,
   }));
 
   if (!services.length) {
@@ -80,8 +66,7 @@ export async function GET() {
   }
 
   const serviceIds = activeRows.map((row) => row.service_type_id);
-  const [legacyDays, schedules, overrides, capacities, blockedDates, confirmedBookings] =
-    await Promise.all([
+  const results = await Promise.allSettled([
       prisma.sitter_availability.findMany({
         where: { sitter_id: sitter.sitter_id },
         orderBy: { weekday: "asc" },
@@ -118,6 +103,14 @@ export async function GET() {
         },
       }),
     ]);
+  const [legacyDays, schedules, overrides, capacities, blockedDates, confirmedBookings] = results.map((result) =>
+    result.status === "fulfilled" ? result.value : []
+  );
+  for (const [index, result] of results.entries()) {
+    if (result.status === "rejected") {
+      console.error("Availability data query failed:", ["legacy schedule", "service schedules", "date overrides", "boarding capacity", "blocked dates", "confirmed bookings"][index], result.reason);
+    }
+  }
 
   const scheduleMap = {};
   activeRows.forEach((row) => {
@@ -187,6 +180,13 @@ export async function GET() {
       })),
     }),
   );
+  } catch (error) {
+    console.error("Sitter availability could not be loaded:", error);
+    const message = process.env.NODE_ENV === "development" && error instanceof Error
+      ? `Availability could not be loaded: ${error.message}`
+      : "Availability could not be loaded. Please try again.";
+    return NextResponse.json({ message }, { status: 500 });
+  }
 }
 
 export async function PUT(request) {
