@@ -1,31 +1,15 @@
-"use client";
+﻿"use client";
 
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import {
-  AlertCircle,
-  BadgeCheck,
-  Check,
-  ChevronRight,
-  CircleHelp,
-  FileCheck2,
-  Heart,
-  Mail,
-  PawPrint,
-  Phone,
-  Plus,
-  Save,
-  ShieldCheck,
-  Trash2,
-  Upload,
-  UserRound,
+  ArrowLeft, ArrowRight, Bell, CalendarDays, ChevronRight, FileCheck2,
+  PawPrint, Phone, Plus, Save, ShieldCheck, Trash2, Upload, UserRound,
 } from "lucide-react";
-
-const cardClass = "rounded-xl border border-[#EEDFE1] bg-white shadow-[0_2px_8px_rgba(76,35,40,0.035)]";
-const inputClass = "mt-1 h-9 w-full min-w-0 rounded-lg border border-[#E9E5E7] bg-[#F7F6F7] px-3 text-[11px] text-[#252630] outline-none transition placeholder:text-[#98939A] focus:border-[#C47A80] focus:bg-white focus:ring-2 focus:ring-[#A63842]/10";
-const labelClass = "block text-[9px] font-medium text-[#6F6E78]";
+import profile from "../profile.module.css";
+import styles from "./profile-editor.module.css";
 
 type EditableProfile = {
   fullName: string;
@@ -70,28 +54,7 @@ function initials(name: string) {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("") || "PO";
 }
 
-function SectionHeading({ icon: Icon, title, detail, action, className = "mb-4" }: {
-  icon: typeof UserRound;
-  title: string;
-  detail?: string;
-  action?: React.ReactNode;
-  className?: string;
-}) {
-  return (
-    <div className={`${className} flex items-start justify-between gap-3`}>
-      <div className="flex min-w-0 items-start gap-2.5">
-        <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-[#FFF1F2] text-[#A63842]"><Icon size={14} /></span>
-        <div>
-          <h2 className="text-[13px] font-semibold text-[#252630]">{title}</h2>
-          {detail && <p className="mt-0.5 text-[10px] leading-relaxed text-[#85828B]">{detail}</p>}
-        </div>
-      </div>
-      {action}
-    </div>
-  );
-}
-
-function Field({ label, name, value, onChange, type = "text", maxLength, required = false, autoComplete, className = "", compact = false }: {
+function Field({ label, name, value, onChange, type = "text", maxLength, required = false, autoComplete, className = "" }: {
   label: string;
   name: string;
   value: string;
@@ -101,14 +64,13 @@ function Field({ label, name, value, onChange, type = "text", maxLength, require
   required?: boolean;
   autoComplete?: string;
   className?: string;
-  compact?: boolean;
 }) {
   return (
-    <label className={`block min-w-0 ${className}`}>
-      <span className={labelClass}>{label}</span>
+    <label className={className}>
+      <span>{label}</span>
       <input
         id={name}
-        className={`${inputClass} ${compact ? "!h-8" : ""}`}
+        className={styles.input}
         type={type}
         name={name}
         value={value}
@@ -123,15 +85,15 @@ function Field({ label, name, value, onChange, type = "text", maxLength, require
 
 function PreferenceSwitch({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
   return (
-    <button type="button" role="switch" aria-checked={checked} aria-label={label} onClick={() => onChange(!checked)} className={`relative h-[18px] w-9 shrink-0 rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A63842] ${checked ? "bg-[#A63842]" : "bg-[#DEDADD]"}`}>
-      <span className={`absolute left-[2px] top-[2px] size-[14px] rounded-full bg-white shadow-sm transition-transform ${checked ? "translate-x-[18px]" : ""}`} />
+    <button type="button" role="switch" aria-checked={checked} aria-label={label} onClick={() => onChange(!checked)} className={styles.toggle}>
+      <span />
     </button>
   );
 }
 
 function verificationLabel(status: VerificationStatus) {
   return {
-    not_submitted: "Not Submitted",
+    not_submitted: "Not submitted",
     pending: "Pending",
     approved: "Approved",
     rejected: "Rejected",
@@ -139,9 +101,9 @@ function verificationLabel(status: VerificationStatus) {
 }
 
 const verificationDocuments: Array<{ type: VerificationDocumentType; label: string }> = [
-  { type: "nic_front", label: "NIC Front" },
-  { type: "nic_back", label: "NIC Back" },
-  { type: "selfie_with_nic", label: "Selfie Holding NIC" },
+  { type: "nic_front", label: "NIC front" },
+  { type: "nic_back", label: "NIC back" },
+  { type: "selfie_with_nic", label: "Selfie holding NIC" },
 ];
 
 export default function OwnerProfileEditor({ initialProfile }: OwnerProfileEditorProps) {
@@ -224,7 +186,7 @@ export default function OwnerProfileEditor({ initialProfile }: OwnerProfileEdito
       setError(validationError);
       return;
     }
-    if (!isDirty) return;
+    if (!isDirty || isSaving) return;
 
     setIsSaving(true);
     try {
@@ -322,182 +284,179 @@ export default function OwnerProfileEditor({ initialProfile }: OwnerProfileEdito
     }
   }
 
-  return (
-    <main className="min-h-[calc(100vh-60px)] w-full bg-[#fff8f7] px-4 py-5 sm:px-6 sm:py-7 lg:px-8">
-      <div className="mx-auto max-w-6xl">
-        <div className="mb-5">
-          <nav aria-label="Breadcrumb" className="mb-1 flex items-center gap-2 text-xs text-[#947e80]">
-            <Link href="/owner/profile" className="hover:text-[#a63c42]">My Profile</Link>
-            <span aria-hidden="true">›</span>
-            <span className="text-[#544244]">Edit Profile</span>
-          </nav>
-          <h1 className="text-xl font-bold tracking-tight text-[#252630] sm:text-2xl">Edit Profile</h1>
-        </div>
+  const { email, emailVerified, memberSince, pets } = initialProfile;
+  const canEditDocuments = identityVerification.status === "not_submitted" || identityVerification.status === "rejected";
 
-        <section className={`${cardClass} mb-4 p-3 sm:p-4`} aria-label="Profile summary">
-          <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
-            <div className="flex min-w-0 items-center gap-3">
-              <div className="relative grid size-14 shrink-0 place-items-center overflow-hidden rounded-lg border border-[#EEDFE1] bg-[#FFF1F2] text-base font-bold text-[#A63842] sm:size-16">
-                {initials(values.fullName)}
-              </div>
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <h2 className="text-[13px] font-bold text-[#252630]">{values.fullName || "Pet Owner"}</h2>
-                  <span className="rounded-full bg-[#F3F1F3] px-2 py-0.5 text-[8px] font-semibold text-[#6F6E78]">Pet Owner</span>
-                  <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[8px] font-semibold ${initialProfile.emailVerified ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}>
-                    {initialProfile.emailVerified ? <BadgeCheck size={10} /> : <CircleHelp size={10} />}
-                    {initialProfile.emailVerified ? "Email verified" : "Email not verified"}
-                  </span>
-                </div>
-                <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[9px] text-[#6F6E78]">
-                  <span className="inline-flex min-w-0 items-center gap-1"><Mail size={10} />{initialProfile.email || "Not provided"}</span>
-                  <span className="inline-flex items-center gap-1"><Phone size={10} />{values.phone || "Not provided"}</span>
-                </p>
-                <p className="mt-1 text-[8px] text-[#8A8790]">Member since {initialProfile.memberSince}</p>
-                <p className="mt-1 text-[8px] text-[#8A8790]">Profile photo: Not available</p>
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-2 md:min-w-[248px]">
-              <div className="rounded-lg bg-[#F7F6F7] px-3 py-2.5 text-center">
-                <p className="text-lg font-bold leading-none text-[#A63842]">{initialProfile.pets.length}</p>
-                <p className="mt-1 text-[8px] font-medium uppercase tracking-wide text-[#77747D]">Registered pets</p>
-              </div>
-              <div className="rounded-lg bg-[#F7F6F7] px-3 py-2.5 text-center">
-                <p className="text-[11px] font-bold leading-5 text-[#252630]">{initialProfile.emailVerified ? "Verified" : "Pending"}</p>
-                <p className="text-[8px] font-medium uppercase tracking-wide text-[#77747D]">Email status</p>
-              </div>
+  return (
+    <main className={profile.page}>
+      <div className={profile.content}>
+        <header className={styles.pageHeading}><div className={profile.heading}><Link href="/owner/profile" className={styles.back} aria-label="Back to profile"><ArrowLeft size={20} /></Link><h1>Edit profile</h1></div></header>
+
+        <section className={profile.identity} aria-label="Profile summary">
+          <div className={profile.person}>
+            <span className={profile.avatar} aria-hidden="true">{initials(values.fullName)}</span>
+            <div>
+              <h2>{values.fullName.trim() || "Pet Owner"}</h2>
+              <span className={profile.badge} data-tone={emailVerified ? "success" : "warning"}>
+                {emailVerified ? "Email verified" : "Email not verified"}
+              </span>
             </div>
           </div>
+          {memberSince !== "Not available" && (
+            <p className={profile.member}><CalendarDays size={17} /> Member since {memberSince}</p>
+          )}
         </section>
 
-        <form onSubmit={saveChanges} noValidate>
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:items-stretch">
-            <section className={`${cardClass} order-1 p-3 sm:p-4 lg:col-start-1 lg:row-start-1`}>
-              <SectionHeading icon={UserRound} title="Personal Information" className="mb-3" />
-              <div className="grid grid-cols-1 gap-x-3 gap-y-2.5 sm:grid-cols-2">
-                <Field label="Full name" name="fullName" value={values.fullName} onChange={(value) => setField("fullName", value)} maxLength={200} required autoComplete="name" />
-                <label className="block min-w-0">
-                  <span className={labelClass}>Email address</span>
-                  <input className={`${inputClass} cursor-not-allowed text-[#77747D]`} name="email" type="email" value={initialProfile.email} readOnly aria-describedby="email-readonly-note" />
-                  <span id="email-readonly-note" className="sr-only">Email changes require a separate verification process.</span>
-                </label>
-                <Field label="Phone number" name="phone" value={values.phone} onChange={(value) => setField("phone", value)} type="tel" maxLength={20} autoComplete="tel" />
-                <Field label="City / Region" name="city" value={values.city} onChange={(value) => setField("city", value)} maxLength={100} autoComplete="address-level2" />
-                <Field label="Residential address" name="address" value={values.address} onChange={(value) => setField("address", value)} maxLength={255} className="sm:col-span-2" autoComplete="street-address" />
-                <label className="block sm:col-span-2">
-                  <span className={labelClass}>About me</span>
-                  <textarea id="bio" name="bio" value={values.bio} onChange={(event) => setField("bio", event.target.value)} maxLength={1000} rows={3} aria-describedby="bio-character-count" className="mt-1 min-h-16 w-full resize-y rounded-lg border border-[#E9E5E7] bg-[#F7F6F7] px-3 py-2 text-[11px] leading-relaxed text-[#252630] outline-none transition focus:border-[#C47A80] focus:bg-white focus:ring-2 focus:ring-[#A63842]/10" placeholder="A short description about you" />
-                  <span id="bio-character-count" className="mt-1 block text-right text-[8px] text-[#8A8790]">{values.bio.length}/1,000 characters</span>
-                </label>
-              </div>
-            </section>
+        <form className={styles.form} onSubmit={saveChanges} noValidate>
+          <fieldset className={profile.columns} disabled={isSaving} aria-label="Editable profile details">
+            <div className={profile.stack}>
+              <section className={profile.panel}>
+                <h2><UserRound size={19} /> Personal information</h2>
+                <div className={styles.fields}>
+                  <Field label="Full name" name="fullName" value={values.fullName} onChange={(value) => setField("fullName", value)}
+                    maxLength={200} required autoComplete="name" />
+                  <label>
+                    <span>Email address</span>
+                    <input className={styles.input} name="email" type="email" value={email} readOnly aria-describedby="email-readonly-note" />
+                    <small id="email-readonly-note">Changing your email requires separate verification.</small>
+                  </label>
+                  <Field label="Phone number" name="phone" value={values.phone} onChange={(value) => setField("phone", value)}
+                    type="tel" maxLength={20} autoComplete="tel" />
+                  <Field label="City / region" name="city" value={values.city} onChange={(value) => setField("city", value)}
+                    maxLength={100} autoComplete="address-level2" />
+                  <Field label="Residential address" name="address" value={values.address} onChange={(value) => setField("address", value)}
+                    maxLength={255} autoComplete="street-address" className={styles.wide} />
+                  <label className={styles.wide}>
+                    <span>About me</span>
+                    <textarea className={styles.input} name="bio" value={values.bio} onChange={(event) => setField("bio", event.target.value)}
+                      rows={3} maxLength={1000} aria-describedby="bio-character-count" />
+                    <small id="bio-character-count" className={styles.characterCount}>{values.bio.length} / 1,000 characters</small>
+                  </label>
+                </div>
+              </section>
 
-            <section className={`${cardClass} order-3 p-3 sm:p-4 lg:col-start-1 lg:row-start-2`}>
-              <SectionHeading
-                icon={Phone}
-                title="Emergency Contact"
-                detail="Saved emergency contact information"
-                className="mb-2"
-                action={<button type="submit" disabled={isSaving || !isDirty} className="inline-flex h-7 shrink-0 items-center justify-center rounded-md bg-[#A63842] px-3 text-[9px] font-semibold text-white transition hover:bg-[#8E303A] disabled:cursor-not-allowed disabled:opacity-60">{isSaving ? "Updating…" : "Update"}</button>}
-              />
-              <Field label="Emergency contact" name="emergencyContact" value={values.emergencyContact} onChange={(value) => setField("emergencyContact", value)} maxLength={50} compact />
-            </section>
+              <section className={profile.panel}>
+                <h2><Phone size={19} /> Emergency contact</h2>
+                <div className={styles.fields}>
+                  <Field label="Contact name and number" name="emergencyContact" value={values.emergencyContact}
+                    onChange={(value) => setField("emergencyContact", value)} maxLength={50} className={styles.wide} />
+                </div>
+              </section>
+            </div>
 
-            <section className={`${cardClass} order-2 p-3 sm:p-4 lg:col-start-2 lg:row-start-1`}>
-              <SectionHeading
-                icon={Heart}
-                title="My Pet Family"
-                detail={`${initialProfile.pets.length} ${initialProfile.pets.length === 1 ? "companion" : "companions"}`}
-                className="mb-3"
-                action={<Link href="/owner/pets" className="inline-flex items-center gap-1 text-[9px] font-semibold text-[#A63842] hover:underline">View My Pets <ChevronRight size={11} /></Link>}
-              />
-              {initialProfile.pets.length ? (
-                <div className="space-y-1">
-                  {initialProfile.pets.slice(0, 4).map((pet) => (
-                    <Link key={pet.id} href={`/owner/pets/${pet.id}`} className="group flex min-w-0 items-center gap-2.5 rounded-lg border border-[#F0E6E7] px-2 py-1.5 transition hover:border-[#D9B8BB] hover:bg-[#FFFCFC]">
-                      <span className="relative grid size-8 shrink-0 place-items-center overflow-hidden rounded-full bg-[#FFF1F2] text-[#A63842]">
-                        {pet.photo ? <Image src={pet.photo} alt="" fill unoptimized sizes="32px" className="object-cover" /> : <PawPrint size={14} />}
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[10px] font-semibold text-[#252630]">{pet.name}</span>
-                        <span className="mt-0.5 block truncate text-[8px] text-[#77747D]">{[pet.species || "Pet", pet.breed, pet.age == null ? null : `${pet.age} ${pet.age === 1 ? "year" : "years"} old`].filter(Boolean).join(" · ")}</span>
-                      </span>
-                      <ChevronRight size={12} className="shrink-0 text-[#AAA5AC] transition group-hover:translate-x-0.5" />
-                    </Link>
+            <div className={profile.stack}>
+              <section className={profile.panel}>
+                <h2><Bell size={19} /> Notification preferences</h2>
+                <div className={styles.preferences}>
+                  {([
+                    { key: "bookingUpdatesEnabled", title: "Booking updates & check-ins", description: "In-app booking notifications." },
+                    { key: "caregiverMessagesEnabled", title: "Caregiver messages", description: "In-app message notifications." },
+                    { key: "newsletterEnabled", title: "Newsletter & seasonal care tips", description: "Your preference is saved. Newsletter delivery is currently unavailable." },
+                  ] as const).map(({ key, title, description }) => (
+                    <div key={key}>
+                      <div><strong>{title}</strong><small>{description}</small></div>
+                      <PreferenceSwitch label={title} checked={values[key]} onChange={(checked) => setField(key, checked)} />
+                    </div>
                   ))}
-                  {initialProfile.pets.length > 4 && <p className="px-1 pt-1 text-[9px] text-[#77747D]">And {initialProfile.pets.length - 4} more. <Link href="/owner/pets" className="font-semibold text-[#A63842] hover:underline">See all pets</Link></p>}
                 </div>
-              ) : (
-                <div className="rounded-lg border border-dashed border-[#E8D7D9] bg-[#FFFCFC] px-4 py-4 text-center">
-                  <PawPrint size={18} className="mx-auto text-[#B9868A]" />
-                  <p className="mt-1.5 text-[10px] font-semibold text-[#45434A]">No pets registered yet</p>
-                  <p className="mt-0.5 text-[9px] text-[#85828B]">Add a pet to start building your family profile.</p>
+              </section>
+
+              <section className={profile.panel}>
+                <div className={profile.panelHead}>
+                  <h2><PawPrint size={19} /> My pets <span className={profile.count}>{pets.length}</span></h2>
+                  <Link href="/owner/pets" className={profile.textLink}>View all <ArrowRight size={15} /></Link>
                 </div>
-              )}
-              <Link href="/owner/pets/add" className="mt-2 flex h-8 items-center justify-center gap-1.5 rounded-lg border border-dashed border-[#DABFC2] text-[9px] font-semibold text-[#A63842] transition hover:bg-[#FFF8F8]"><Plus size={12} /> Add Another Pet</Link>
-            </section>
+                {pets.length ? (
+                  <ul className={profile.pets}>
+                    {pets.slice(0, 4).map((pet) => (
+                      <li key={pet.id}>
+                        <Link href={`/owner/pets/${pet.id}`}>
+                          <span className={profile.petPhoto}>
+                            {pet.photo ? <Image src={pet.photo} alt="" fill unoptimized /> : <PawPrint size={19} />}
+                          </span>
+                          <span>
+                            <strong>{pet.name}</strong>
+                            <small>{[pet.species || "Pet", pet.breed, pet.age == null ? null : `${pet.age} ${pet.age === 1 ? "year" : "years"} old`].filter(Boolean).join(" · ")}</small>
+                          </span>
+                          <ChevronRight size={16} />
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                ) : <p className={profile.note}>No pets registered yet.</p>}
+                <Link href="/owner/pets/add" className={profile.add}><Plus size={17} /> Add a pet</Link>
+              </section>
+            </div>
+          </fieldset>
 
-            <section className={`${cardClass} order-4 p-3 sm:p-4 lg:col-start-2 lg:row-start-2`}>
-              <SectionHeading icon={AlertCircle} title="Preferences & Alerts" detail="These choices save with your profile." className="mb-2" />
-              <div className="space-y-1">
-                {([
-                  { key: "bookingUpdatesEnabled", title: "Booking Updates & Check-ins", description: "Store in-app booking status notifications. SMS and push alerts are not configured." },
-                  { key: "caregiverMessagesEnabled", title: "Caregiver Messages", description: "Store in-app message notification records. Email and push delivery are not configured." },
-                  { key: "newsletterEnabled", title: "Newsletter & Seasonal Care Tips", description: "Save your subscription choice. Newsletter email delivery is not configured yet." },
-                ] as const).map(({ key, title, description }) => (
-                  <div key={key} className="flex items-center justify-between gap-3 rounded-lg px-1 py-1">
-                    <div className="min-w-0"><p className="text-[9px] font-semibold text-[#45434A]">{title}</p><p className="mt-px text-[8px] leading-relaxed text-[#8A8790]">{description}</p></div>
-                    <PreferenceSwitch label={title} checked={values[key]} onChange={(checked) => setField(key, checked)} />
-                  </div>
-                ))}
-              </div>
-            </section>
-          </div>
-
-          <section id="identity-verification" className={`${cardClass} mt-4 p-4 sm:p-5`}>
-            <SectionHeading icon={ShieldCheck} title="Identity Verification" detail="Upload the three required images to submit your identity documents." action={<span className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-[8px] font-semibold ${identityVerification.status === "approved" ? "bg-emerald-50 text-emerald-700" : identityVerification.status === "rejected" ? "bg-rose-50 text-rose-700" : "bg-[#F3F1F3] text-[#77747D]"}`}><CircleHelp size={10} /> {verificationLabel(identityVerification.status)}</span>} />
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          <section id="identity-verification" className={`${profile.panel} ${styles.verification}`} aria-busy={documentBusy !== ""}>
+            <div className={profile.panelHead}>
+              <h2><ShieldCheck size={19} /> Identity verification</h2>
+              <span className={profile.badge} data-tone={identityVerification.status}>{verificationLabel(identityVerification.status)}</span>
+            </div>
+            {canEditDocuments && <p className={profile.note}>Upload all three images before submitting for verification.</p>}
+            <div className={styles.documents}>
               {verificationDocuments.map(({ type, label }) => {
                 const document = identityVerification.documents.find((item) => item.type === type);
-                const canEditDocument = identityVerification.status === "not_submitted" || identityVerification.status === "rejected";
                 return (
-                  <div key={type} className="rounded-lg bg-[#F7F6F7] px-2.5 py-2">
-                    <div className="flex min-w-0 items-center gap-2">
-                      <span className="relative grid size-10 shrink-0 place-items-center overflow-hidden rounded-md bg-white text-[#85828B]">
-                        {document ? <Image src={document.previewUrl} alt={`${label} preview`} fill unoptimized sizes="40px" className="object-cover" /> : <FileCheck2 size={15} />}
+                  <div key={type} className={styles.document}>
+                    <div className={styles.documentHead}>
+                      <span className={styles.thumbnail}>
+                        {document ? <Image src={document.previewUrl} alt={`${label} preview`} fill unoptimized /> : <FileCheck2 size={20} />}
                       </span>
-                      <span className="min-w-0 flex-1"><span className="block truncate text-[9px] font-semibold text-[#45434A]">{label}</span><span className="mt-0.5 block text-[8px] text-[#8A8790]">{document ? "Uploaded securely" : "Not uploaded"}</span></span>
-                      {document && canEditDocument && <button type="button" onClick={() => removeVerificationDocument(type)} disabled={documentBusy !== ""} aria-label={`Remove ${label}`} title={`Remove ${label}`} className="grid size-7 shrink-0 place-items-center rounded-md text-[#A63842] hover:bg-white disabled:opacity-50"><Trash2 size={13} /></button>}
+                      <div><strong>{label}</strong><small>{document ? "Uploaded" : "Not uploaded"}</small></div>
+                      {document && canEditDocuments && (
+                        <button type="button" className={styles.remove} aria-label={`Remove ${label}`}
+                          disabled={documentBusy !== ""} onClick={() => void removeVerificationDocument(type)}><Trash2 size={17} /></button>
+                      )}
                     </div>
-                    {canEditDocument && (
-                      <label className="mt-2 inline-flex h-8 cursor-pointer items-center justify-center gap-1 rounded-md border border-[#E9D7D9] bg-white px-2.5 text-[9px] font-semibold text-[#A63842] hover:bg-[#FFF8F8] focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[#A63842]">
-                        <Upload size={11} /> {document ? "Replace" : "Upload"}
-                        <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" disabled={documentBusy !== ""} onChange={(event) => { void uploadVerificationDocument(type, event.target.files?.[0] ?? null); event.target.value = ""; }} />
+                    {canEditDocuments && (
+                      <label className={styles.upload} data-disabled={documentBusy !== ""}>
+                        <Upload size={16} /> {documentBusy === type ? "Working…" : document ? "Replace image" : "Upload image"}
+                        <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only"
+                          aria-label={`${document ? "Replace" : "Upload"} ${label}`} disabled={documentBusy !== ""}
+                          onChange={(event) => {
+                            void uploadVerificationDocument(type, event.target.files?.[0] ?? null);
+                            event.target.value = "";
+                          }} />
                       </label>
                     )}
                   </div>
                 );
               })}
             </div>
-            {identityVerification.status === "rejected" && identityVerification.rejectionReason && <p className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[9px] text-rose-800"><strong>Rejection reason:</strong> {identityVerification.rejectionReason}</p>}
-            {identityVerification.status === "pending" && <p className="mt-3 rounded-lg bg-[#FFFCFC] px-2.5 py-2 text-[9px] leading-relaxed text-[#77747D]">Your documents are submitted and awaiting an administrator review.</p>}
-            {identityVerification.status === "approved" && <p className="mt-3 rounded-lg bg-emerald-50 px-2.5 py-2 text-[9px] leading-relaxed text-emerald-800">Your identity verification was approved by an administrator.</p>}
-            {(identityVerification.status === "not_submitted" || identityVerification.status === "rejected") && (
-              <button type="button" onClick={submitVerification} disabled={documentBusy !== "" || identityVerification.documents.length !== verificationDocuments.length} className="mt-3 inline-flex h-9 items-center justify-center rounded-md bg-[#A63842] px-4 text-[10px] font-semibold text-white transition hover:bg-[#8E303A] disabled:cursor-not-allowed disabled:opacity-50">{documentBusy === "submit" ? "Submitting…" : "Submit for Verification"}</button>
+            {identityVerification.status === "rejected" && identityVerification.rejectionReason && (
+              <p className={styles.feedback} data-tone="error"><strong>Rejection reason</strong><br />{identityVerification.rejectionReason}</p>
             )}
-            {verificationError && <p role="alert" className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[9px] text-rose-800">{verificationError}</p>}
-            {verificationSuccess && <p role="status" className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[9px] text-emerald-800">{verificationSuccess}</p>}
-            <p className="mt-3 flex items-start gap-2 rounded-lg bg-[#FFFCFC] px-2.5 py-2 text-[8px] leading-relaxed text-[#77747D]"><ShieldCheck size={12} className="mt-0.5 shrink-0 text-[#A63842]" />Documents use private storage and are only viewable through your signed-in owner account. Administrator review tools are not yet available, so submitted documents will remain Pending until those tools are implemented. Email verification does not verify your identity.</p>
+            {identityVerification.status === "pending" && (
+              <p className={profile.note}>Your documents are awaiting administrator review. Review tools are currently unavailable.</p>
+            )}
+            {identityVerification.status === "approved" && (
+              <p className={profile.note}>Your identity verification was approved by an administrator.</p>
+            )}
+            {canEditDocuments && (
+              <button type="button" className={`${profile.primary} ${styles.submitVerification}`} onClick={() => void submitVerification()}
+                disabled={documentBusy !== "" || identityVerification.documents.length !== verificationDocuments.length}>
+                {documentBusy === "submit" ? "Submitting…" : "Submit for verification"}
+              </button>
+            )}
+            {verificationError && <p role="alert" className={styles.feedback} data-tone="error">{verificationError}</p>}
+            {verificationSuccess && <p role="status" className={styles.feedback}>{verificationSuccess}</p>}
           </section>
 
-          {error && <p role="alert" className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[10px] text-rose-800"><AlertCircle size={12} className="mr-1 inline" />{error}</p>}
-          {success && <p role="status" className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[10px] text-emerald-800"><Check size={12} className="mr-1 inline" />{success}</p>}
-
-          <p className="mt-4 flex items-start gap-1.5 text-[10px] leading-relaxed text-[#85828B]"><CircleHelp size={13} className="mt-0.5 shrink-0 text-[#A63842]" />Unsaved changes will be discarded if you navigate away without saving.</p>
-          <div className="mt-5 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-            <button type="button" onClick={cancelChanges} className="inline-flex h-10 items-center justify-center rounded-md border border-[#eedddd] bg-white px-5 text-[13px] font-medium text-[#7a6768] transition hover:bg-[#fff8f8]">Cancel</button>
-            <button type="submit" disabled={isSaving || !isDirty} className="inline-flex h-10 items-center justify-center rounded-md bg-[#b54a50] px-5 text-[13px] font-medium text-white transition hover:bg-[#a94046] disabled:cursor-not-allowed disabled:opacity-60"><Save size={14} className="mr-1.5" />{isSaving ? "Saving…" : "Save Changes"}</button>
-          </div>
+          <footer className={styles.footer}>
+            {error && <p role="alert" className={styles.feedback} data-tone="error">{error}</p>}
+            {success && <p role="status" className={styles.feedback}>{success}</p>}
+            <div className={styles.footerRow}>
+              <span className={styles.saveState}>{isSaving ? "Saving profile…" : isDirty ? "Unsaved changes" : "No unsaved changes"}</span>
+              <div className={styles.buttons}>
+                <button type="button" className={styles.cancel} onClick={cancelChanges} disabled={isSaving}>Cancel</button>
+                <button type="submit" className={profile.primary} disabled={isSaving || !isDirty}>
+                  <Save size={17} /> Save changes
+                </button>
+              </div>
+            </div>
+          </footer>
         </form>
       </div>
     </main>

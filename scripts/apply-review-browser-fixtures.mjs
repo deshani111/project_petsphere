@@ -1,0 +1,20 @@
+import pg from "pg";
+import { readFile } from "node:fs/promises";
+
+const url = process.env.PETSPHERE_E2E_DATABASE_URL;
+if (!url || new URL(url).hostname !== "localhost" || new URL(url).port !== "51233" || new URL(url).pathname !== "/template1") throw new Error("Refusing non-isolated browser DB.");
+const db = new pg.Client({ connectionString: url });
+await db.connect();
+const identity = await db.query("SELECT current_database() AS name, version() AS version");
+if (identity.rows[0].name !== "template1" || !identity.rows[0].version.includes("PGlite")) throw new Error("Unexpected test database.");
+const applied = await db.query("SELECT EXISTS(SELECT 1 FROM pg_type WHERE typname='ReviewStatus') AS yes");
+if (!applied.rows[0].yes) await db.query(await readFile("prisma/migrations/20261212120000_review_system/migration.sql", "utf8"));
+const deletion = await db.query("SELECT EXISTS(SELECT 1 FROM pg_constraint WHERE conname='users_account_status_check') AS yes");
+if (!deletion.rows[0].yes) await db.query(await readFile("prisma/migrations/20261213100000_account_deletion_anonymization/migration.sql", "utf8"));
+const outbox = await db.query("SELECT to_regclass('public.review_booking_event') AS event_table");
+if (!outbox.rows[0].event_table) await db.query(await readFile("prisma/migrations/20261213110000_review_booking_event_outbox/migration.sql", "utf8"));
+const pet = await db.query("INSERT INTO pet(owner_id,pet_name,species) VALUES(900000002,'Browser Pet','Dog') RETURNING pet_id");
+const service = await db.query("INSERT INTO service_type(name) VALUES('Review test sitting') RETURNING service_type_id");
+await db.query("INSERT INTO booking(owner_id,sitter_id,pet_id,status,completed_at,service_type_id) VALUES(900000002,900000001,$1,'completed',now()-interval '1 day',$2)", [pet.rows[0].pet_id, service.rows[0].service_type_id]);
+console.log("Review migration and synthetic completed booking applied to isolated browser DB.");
+await db.end();

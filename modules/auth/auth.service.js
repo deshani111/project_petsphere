@@ -67,11 +67,13 @@ function signSessionPayload(encodedPayload) {
 }
 
 function createSessionToken(user, maxAgeSeconds) {
+  const issuedAt = Math.floor(Date.now() / 1000);
   const payload = {
     sub: user.id,
     role: user.role,
     sv: user.sessionVersion,
-    exp: Math.floor(Date.now() / 1000) + maxAgeSeconds,
+    iat: issuedAt,
+    exp: issuedAt + maxAgeSeconds,
   };
 
   const encodedPayload = toBase64Url(JSON.stringify(payload));

@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
 import { getCurrentAdmin } from "../../../../modules/admin/admin.service";
 import { getAdminReviewsData } from "../../../../modules/admin/reviews.service";
+import { isReviewSystemEnabled, reviewSystemUnavailable } from "../../../../modules/reviews/review-feature.mjs";
 
 export async function GET(request) {
+  if (!isReviewSystemEnabled()) return reviewSystemUnavailable();
   const admin = await getCurrentAdmin();
 
   if (!admin) {
@@ -14,7 +16,10 @@ export async function GET(request) {
     const search = url.searchParams.get("search") || "";
     const rating = url.searchParams.get("rating") || "all";
     const sort = url.searchParams.get("sort") || "newest";
-    const reviews = await getAdminReviewsData({ search, rating, sort });
+    const status = url.searchParams.get("status") || "all";
+    const direction = url.searchParams.get("direction") || "all";
+    const page = url.searchParams.get("page") || "1";
+    const reviews = await getAdminReviewsData({ search, rating, sort, status, direction, page });
     return NextResponse.json(reviews);
   } catch (error) {
     console.error("Admin reviews data could not be loaded:", error);

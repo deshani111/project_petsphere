@@ -1,7 +1,11 @@
 import { expect, test } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
 
 test.describe('PetSphere Login', () => {
-  test.beforeEach(async ({ page }) => {
+  test.beforeEach(async ({ page, context }) => {
+    if (process.env.PETSPHERE_E2E_DATABASE_URL) {
+      await context.setExtraHTTPHeaders({ 'x-real-ip': 'unknown', 'x-forwarded-for': randomUUID() });
+    }
     await page.goto('/login');
   });
 
@@ -20,12 +24,12 @@ test.describe('PetSphere Login', () => {
 
   test('displays the sign-in button', async ({ page }) => {
     await expect(
-      page.getByRole('button', { name: 'Sign in securely' })
+      page.getByRole('button', { name: 'Sign in' })
     ).toBeVisible();
   });
 
   test('shows an error when email and password are empty', async ({ page }) => {
-    await page.getByRole('button', { name: 'Sign in securely' }).click();
+    await page.getByRole('button', { name: 'Sign in' }).click();
 
     await expect(page.getByRole('status')).toHaveText(
       'Please enter your email address and password.'
@@ -36,7 +40,7 @@ test.describe('PetSphere Login', () => {
     await page.getByLabel('Email address').fill('invalid-email');
     await page.getByLabel('Password', { exact: true }).fill('AnyPassword1!');
 
-    await page.getByRole('button', { name: 'Sign in securely' }).click();
+    await page.getByRole('button', { name: 'Sign in' }).click();
 
     await expect(page.getByRole('status')).toHaveText(
       'Please enter a valid email address.'
@@ -62,7 +66,7 @@ test.describe('PetSphere Login', () => {
   test('shows an error for invalid credentials', async ({ page }) => {
     await page
       .getByLabel('Email address')
-      .fill('nonexistent-login-user@example.invalid');
+      .fill(process.env.PETSPHERE_E2E_DATABASE_URL ? `e2e-${randomUUID()}@example.invalid` : 'nonexistent-login-user@example.invalid');
     await page
       .getByLabel('Password', { exact: true })
       .fill('FictionalPassword1!');
@@ -73,7 +77,7 @@ test.describe('PetSphere Login', () => {
         response.request().method() === 'POST'
     );
 
-    await page.getByRole('button', { name: 'Sign in securely' }).click();
+    await page.getByRole('button', { name: 'Sign in' }).click();
 
     const response = await responsePromise;
     expect(response.status()).toBe(401);

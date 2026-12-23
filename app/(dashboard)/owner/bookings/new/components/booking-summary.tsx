@@ -37,12 +37,12 @@ export default function BookingSummary() {
   );
 
   return (
-    <aside className="booking-summary w-full min-w-0 self-start rounded-[14px] bg-white p-4 shadow-[0_3px_18px_rgba(68,38,39,.05)] md:p-5">
-      <h2 className="mb-2 text-[17px] font-bold">Booking Summary</h2>
-      <p className="mb-5 text-xs text-[#74696a]">{sitter.name}</p>
+    <aside className="booking-summary w-full min-w-0 self-start rounded-[16px] border border-[#ead8d5] bg-white md:sticky md:top-6">
+      <div className="border-b border-[#f0e3e1] px-5 pb-5 pt-5"><h2 className="text-[19px] font-bold text-[#30272a]">Booking summary</h2><p className="mt-1 text-[13px] text-[#74696a]">{sitter.name}</p></div>
+      <div className="p-5">
 
-      <div className="mb-4 flex gap-3">
-        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[9px] bg-[#ffe3df] text-[#A13D3F]">
+      <div className="mb-4 flex min-h-[84px] items-start gap-4 border-b border-[#f4e8e5] pb-4">
+        <span className="grid h-12 w-12 shrink-0 place-items-center rounded-[10px] bg-[#ffe3df] text-[#A13D3F]">
           <Home size={19} aria-hidden="true" />
         </span>
         <div className="min-w-0 flex-1">
@@ -62,8 +62,8 @@ export default function BookingSummary() {
         </div>
       </div>
 
-      <div className="mb-4 flex gap-3">
-        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[9px] bg-[#fce9e9] text-[#A13D3F]">
+      <div className="mb-4 flex min-h-[76px] items-start gap-4 border-b border-[#f4e8e5] pb-4">
+        <span className="grid h-12 w-12 shrink-0 place-items-center rounded-[10px] bg-[#fce9e9] text-[#A13D3F]">
           <Heart size={19} aria-hidden="true" />
         </span>
         <div>
@@ -77,8 +77,8 @@ export default function BookingSummary() {
         </div>
       </div>
 
-      <div className="mb-4 flex gap-3">
-        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[9px] bg-[#d9f5e8] text-[#168866]">
+      <div className="mb-5 flex min-h-[76px] items-start gap-4 border-b border-[#f4e8e5] pb-4">
+        <span className="grid h-12 w-12 shrink-0 place-items-center rounded-[10px] bg-[#d9f5e8] text-[#168866]">
           <CalendarDays size={19} aria-hidden="true" />
         </span>
         <div>
@@ -104,7 +104,7 @@ export default function BookingSummary() {
       </div>
 
       <div
-        className="border-t border-[#f0e3e1] pt-4 text-[11px] text-[#736767]"
+        className="pt-1 text-[11px] text-[#736767]"
         aria-live="polite"
       >
         {price?.lines.map((line) => (
@@ -129,11 +129,7 @@ export default function BookingSummary() {
             </p>
           </div>
         ))}
-        <p className="flex justify-between">
-          <span>Service fee</span>
-          <b>{currency(price?.fee ?? "0")}</b>
-        </p>
-        <p className="mt-3 flex flex-wrap justify-between gap-2 border-t border-[#f0e3e1] pt-3 text-[17px] font-bold text-[#A13D3F]">
+        <p className="mt-4 flex flex-wrap justify-between gap-2 border-t border-[#f0e3e1] ps-display pt-4 text-[20px] font-bold text-[#A13D3F]">
           <span>Total</span>
           <b className="whitespace-nowrap">
             {quoting ? "Calculating…" : price ? currency(price.total) : "—"}
@@ -153,7 +149,7 @@ export default function BookingSummary() {
           type="button"
           onClick={() => void submit()}
           disabled={submitting || quoting || !price}
-          className="mt-4 h-11 w-full rounded-lg bg-[#A13D3F] text-xs font-bold text-white disabled:opacity-50"
+          className="mt-5 h-12 w-full rounded-lg bg-[#A13D3F] text-[13px] font-bold text-white transition hover:bg-[#8f3438] disabled:opacity-50"
         >
           {submitting ? "Requesting…" : "Confirm Booking →"}
         </button>
@@ -171,11 +167,12 @@ export default function BookingSummary() {
             (path.endsWith("/pet") && !draft.petIds.length) ||
             (path.endsWith("/dates") && !price)
           }
-          className="mt-4 h-11 w-full rounded-lg bg-[#A13D3F] text-xs font-bold text-white disabled:opacity-50"
+          className="mt-5 h-12 w-full rounded-lg bg-[#A13D3F] text-[13px] font-bold text-white transition hover:bg-[#8f3438] disabled:opacity-50"
         >
           Continue →
         </BookingStepLink>
       )}
+      </div>
     </aside>
   );
 }

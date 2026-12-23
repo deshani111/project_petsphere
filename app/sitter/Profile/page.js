@@ -3,22 +3,8 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import {
-  ArrowLeft,
-  CalendarCheck,
-  CheckCircle,
-  Clock,
-  Edit3,
-  FileCheck,
-  LockKeyhole,
-  Mail,
-  MapPin,
-  PawPrint,
-  Phone,
-  ShieldCheck,
-  Star,
-  UserRound,
-  AlertCircle,
-  ExternalLink,
+  AlertCircle, ArrowUpRight, Bell, CheckCircle, Clock, Edit3, FileCheck,
+  Mail, MapPin, PawPrint, Phone, ShieldCheck, Star, Wallet,
 } from "lucide-react";
 import styles from "./profile.module.css";
 import { ModalDialog } from "../../../components/shared/modal-dialog";
@@ -37,7 +23,8 @@ const fallbackProfile = {
   isVerified: false,
   verificationStatus: "Loading",
   experienceYears: 0,
-  avgRating: 0,
+  avgRating: null,
+  reviewCount: 0,
   earningTotal: 0,
   services: [],
   documents: [],
@@ -53,7 +40,7 @@ const money = (value) =>
   `Rs. ${Number(value || 0).toLocaleString("en-LK", { minimumFractionDigits: 2 })}`;
 
 export default function SitterProfilePage() {
-  const [profile, setProfile] = useState(fallbackProfile);
+  const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
   const [savingPreference, setSavingPreference] = useState(false);
   const [error, setError] = useState("");
@@ -73,7 +60,8 @@ export default function SitterProfilePage() {
         return body.profile || body.data || body;
       })
       .then((result) => {
-        if (mounted && result) {
+        if (!result) throw new Error("Unable to load your profile.");
+        if (mounted) {
           setProfile({ ...fallbackProfile, ...result });
         }
       })
@@ -131,435 +119,119 @@ export default function SitterProfilePage() {
 
   if (loading) return <SkeletonPage variant="profile" />;
 
+  if (!profile) return (
+    <div className={styles.page}>
+      <div className={styles.error} role="alert">
+        <AlertCircle size={18} /> {error || "Unable to load your profile."}
+        <button className={styles.secondary} onClick={retryProfile}>Retry</button>
+      </div>
+    </div>
+  );
+
   const completion = Math.max(0, Math.min(100, profile.stats?.profileCompleteness ?? 0));
   const isVerified = profile.isVerified || profile.verificationStatus === "Verified";
+
+  const metrics = [
+    [PawPrint, "Active services", profile.stats?.serviceCount ?? profile.services?.length ?? 0],
+    [Clock, "Experience", profile.experienceYears + (profile.experienceYears === 1 ? " year" : " years")],
+    [Star, "Client rating", profile.reviewCount && profile.avgRating != null
+      ? Number(profile.avgRating).toFixed(1) + " (" + profile.reviewCount + (profile.reviewCount === 1 ? " review)" : " reviews)") : "No reviews yet"],
+    [Wallet, "Total earnings", money(profile.earningTotal)],
+  ];
 
   return (
     <div className={styles.page}>
       <div className={styles.content}>
-        {/* Topbar Navigation */}
-        <header className={styles.topbar}>
-          <div className={styles.topbarLeft}>
-            <Link
-              href="/sitter"
-              className={styles.backBtn}
-              aria-label="Back to dashboard"
-              title="Back to dashboard"
-            >
-              <ArrowLeft size={16} />
-            </Link>
-            <h1 className={styles.topbarTitle}>Sitter Profile</h1>
-          </div>
-
-          <Link href="/sitter/Profile/edit" className={styles.editBtn}>
-            <Edit3 size={14} />
-            Edit Profile
-          </Link>
+        <header className={styles.row}>
+          <h1>My profile</h1>
+          <Link href="/sitter/Profile/edit" className={styles.primary}><Edit3 size={16} /> Edit profile</Link>
         </header>
 
-        {error && (
-          <div className={styles.errorBanner} role="alert">
-            <AlertCircle size={16} />
-            <span>{error}</span>
-            <button
-              type="button"
-              onClick={retryProfile}
-              style={{
-                marginLeft: "auto",
-                background: "transparent",
-                border: "none",
-                color: "inherit",
-                fontWeight: 700,
-                textDecoration: "underline",
-                cursor: "pointer",
-              }}
-            >
-              Retry
-            </button>
-          </div>
-        )}
-
-        {/* Hero Card */}
-        <section className={styles.heroCard}>
-          <div className={styles.heroContent}>
-            <div className={styles.avatarWrapper}>
-              {profile.profileImage ? (
-                <img
-                  src={profile.profileImage}
-                  alt={profile.fullName}
-                  className={styles.avatarImg}
-                />
-              ) : (
-                <span className={styles.avatarFallback}>
-                  {initials(profile.fullName)}
-                </span>
-              )}
+        <section className={styles.overview} aria-label="Sitter overview">
+          <div className={styles.banner}>
+            <div className={styles.avatar}>
+              {profile.profileImage ? <img src={profile.profileImage} alt="" /> : initials(profile.fullName)}
             </div>
-
-            <div className={styles.heroDetails}>
-              <div className={styles.heroNameRow}>
-                <h2 className={styles.heroName}>{profile.fullName}</h2>
-                <span
-                  className={`${styles.statusBadge} ${
-                    isVerified ? styles.statusVerified : styles.statusPending
-                  }`}
-                >
-                  <span className={styles.statusDot} />
-                  {isVerified ? "Verified Professional" : profile.verificationStatus || "Pending Verification"}
+            <div className={styles.identity}>
+              <div className={styles.name}>
+                <h2>{profile.fullName || "Your profile"}</h2>
+                <span data-verified={isVerified}>
+                  {isVerified ? <ShieldCheck size={15} /> : <Clock size={14} />}
+                  {isVerified ? "Verified" : profile.verificationStatus === "Not Submitted" ? "Verification incomplete" : "Verification pending"}
                 </span>
               </div>
-
-              <p className={styles.heroTitle}>
-                {profile.professionalTitle || "Pet Care Professional"}
-              </p>
-
-              <div className={styles.metaRow}>
-                <span className={styles.metaItem}>
-                  <MapPin size={14} className={styles.metaIcon} />
-                  {profile.serviceArea || "No service area set"}
-                </span>
-                <span className={styles.metaItem}>
-                  <Phone size={14} className={styles.metaIcon} />
-                  {profile.phone || "No phone number set"}
-                </span>
-                <span className={styles.metaItem}>
-                  <Mail size={14} className={styles.metaIcon} />
-                  {profile.email || "No email set"}
-                </span>
-              </div>
+              <p>{profile.professionalTitle || "Pet sitter"}</p>
+              <p><MapPin size={15} /> {profile.serviceArea || "No service area set"}</p>
+            </div>
+            <div className={styles.progress}>
+              <div style={{ "--progress": completion + "%" }}><strong>{completion}%</strong></div>
+              <span>Profile completion</span>
             </div>
           </div>
+          <dl className={styles.metrics}>
+            {metrics.map(([Icon, label, value]) => (
+              <div key={label}>
+                <dt><i><Icon size={18} /></i>{label}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
         </section>
 
-        {/* KPI Metrics */}
-        <section className={styles.statsGrid} aria-label="Profile metrics">
-          <article className={styles.statCard}>
-            <div className={styles.statIconBox}>
-              <PawPrint size={18} />
-            </div>
-            <div className={styles.statTextBox}>
-              <span className={styles.statLabel}>Active Services</span>
-              <strong className={styles.statValue}>
-                {profile.stats?.serviceCount ?? (profile.services?.length || 0)}
-              </strong>
-            </div>
-          </article>
-
-          <article className={styles.statCard}>
-            <div className={styles.statIconBox}>
-              <Clock size={18} />
-            </div>
-            <div className={styles.statTextBox}>
-              <span className={styles.statLabel}>Experience</span>
-              <strong className={styles.statValue}>
-                {profile.experienceYears ? `${profile.experienceYears}+ Years` : "Experienced"}
-              </strong>
-            </div>
-          </article>
-
-          <article className={styles.statCard}>
-            <div className={styles.statIconBox}>
-              <Star size={18} />
-            </div>
-            <div className={styles.statTextBox}>
-              <span className={styles.statLabel}>Client Rating</span>
-              <strong className={styles.statValue}>
-                {Number(profile.avgRating || 0).toFixed(1)} ★
-              </strong>
-            </div>
-          </article>
-
-          <article className={styles.statCard}>
-            <div className={styles.statIconBox}>
-              <CalendarCheck size={18} />
-            </div>
-            <div className={styles.statTextBox}>
-              <span className={styles.statLabel}>Total Earnings</span>
-              <strong className={styles.statValue}>
-                {money(profile.earningTotal)}
-              </strong>
-            </div>
-          </article>
-        </section>
-
-        {/* 2-Column Main Layout */}
-        <div className={styles.mainLayout}>
-          {/* Left Column */}
-          <div className={styles.leftCol}>
-            {/* About / Bio Panel */}
+        <div className={styles.columns}>
+          <div className={styles.column}>
             <section className={styles.panel}>
-              <div className={styles.panelHead}>
-                <div className={styles.panelTitleWrap}>
-                  <div className={styles.panelIcon}>
-                    <UserRound size={16} />
-                  </div>
-                  <div>
-                    <h3 className={styles.panelTitle}>About & Bio</h3>
-                    <p className={styles.panelSubtitle}>Your introduction visible to pet parents</p>
-                  </div>
-                </div>
-                <Link href="/sitter/Profile/edit" className={styles.panelLink}>
-                  Edit
-                </Link>
+              <h2>About me</h2>
+              <p className={styles.bio}>{profile.bio || "Add a bio to tell pet owners about your experience and care routine."}</p>
+              <div className={styles.row}>
+                <h2>Services offered</h2>
+                <Link className={styles.secondary} href="/sitter/services">Manage services <ArrowUpRight size={15} /></Link>
               </div>
+              {profile.services?.length ? (
+                <ul className={styles.tags}>
+                  {profile.services.map(service => <li key={service}><PawPrint size={14} /> {service}</li>)}
+                </ul>
+              ) : <p>No active services yet.</p>}
+            </section>
+            <div className={styles.pets}><PetAcceptanceSettings /></div>
+          </div>
 
-              <p className={styles.bioText}>
-                {profile.bio || "Add a bio describing your experience, routine, and care approach so pet owners get to know you."}
-              </p>
+          <div className={styles.column}>
+            <section className={styles.panel}>
+              <h2>Contact details</h2>
+              <dl className={styles.contact}>
+                {[[Mail, "Email address", profile.email], [Phone, "Phone number", profile.phone], [MapPin, "Address", profile.address]].map(([Icon, label, value]) => (
+                  <div key={label}><dt><Icon size={16} />{label}</dt><dd>{value || "Not set"}</dd></div>
+                ))}
+              </dl>
+              <button type="button" role="switch" aria-label="Booking alerts" aria-checked={profile.notificationsEnabled}
+                disabled={savingPreference} onClick={toggleNotifications} className={styles.alerts}>
+                <Bell size={18} /> Booking alerts <span />
+              </button>
+              {error && <p className={styles.error} role="alert">{error}</p>}
             </section>
 
-            {/* Active Services Panel */}
             <section className={styles.panel}>
-              <div className={styles.panelHead}>
-                <div className={styles.panelTitleWrap}>
-                  <div className={styles.panelIcon}>
-                    <PawPrint size={16} />
-                  </div>
-                  <div>
-                    <h3 className={styles.panelTitle}>Services Offered</h3>
-                    <p className={styles.panelSubtitle}>Types of pet care you currently provide</p>
-                  </div>
-                </div>
-                <Link href="/sitter/services" className={styles.panelLink}>
-                  Manage Services <ExternalLink size={12} />
-                </Link>
+              <div className={styles.row}>
+                <h2>Identity documents</h2>
+                <Link href="/sitter/Profile/edit" className={styles.secondary}>Upload <ArrowUpRight size={15} /></Link>
               </div>
-
-              {(profile.services || []).length > 0 ? (
-                <div className={styles.tagsContainer}>
-                  {profile.services.map((service) => (
-                    <span key={service} className={styles.serviceTag}>
-                      {service}
+              {["nic_front", "nic_back", "selfie_with_nic"].map(type => {
+                const doc = profile.documents?.find(item => item.type === type);
+                return (
+                  <button key={type} className={styles.document} disabled={!doc?.url}
+                    aria-haspopup="dialog" onClick={() => setSelectedDocument(doc)}>
+                    <FileCheck size={19} />
+                    <span>{labelFromType(type)}
+                      <small>{doc?.url ? doc.submittedAt ? new Date(doc.submittedAt).toLocaleDateString("en-GB", { dateStyle: "medium" }) : "Uploaded" : "Not uploaded"}</small>
                     </span>
-                  ))}
-                </div>
-              ) : (
-                <p style={{ margin: 0, fontSize: 13, color: "#7a6e70" }}>
-                  No services listed yet. Visit Manage Services to configure offerings.
-                </p>
-              )}
+                    {doc?.url && <CheckCircle size={17} />}
+                  </button>
+                );
+              })}
             </section>
-
-            {/* Contact & Location Details */}
-            <section className={styles.panel}>
-              <div className={styles.panelHead}>
-                <div className={styles.panelTitleWrap}>
-                  <div className={styles.panelIcon}>
-                    <MapPin size={16} />
-                  </div>
-                  <div>
-                    <h3 className={styles.panelTitle}>Contact & Location</h3>
-                    <p className={styles.panelSubtitle}>Address and reachability details</p>
-                  </div>
-                </div>
-                <Link href="/sitter/Profile/edit" className={styles.panelLink}>
-                  Edit
-                </Link>
-              </div>
-
-              <div className={styles.detailsGrid}>
-                <div className={styles.detailItem}>
-                  <p className={styles.detailLabel}>Phone Number</p>
-                  <p className={styles.detailValue}>{profile.phone || "Not set"}</p>
-                </div>
-
-                <div className={styles.detailItem}>
-                  <p className={styles.detailLabel}>Email Address</p>
-                  <p className={styles.detailValue}>{profile.email || "Not set"}</p>
-                </div>
-
-                <div className={styles.detailItem}>
-                  <p className={styles.detailLabel}>City / Service Area</p>
-                  <p className={styles.detailValue}>{profile.serviceArea || "Not set"}</p>
-                </div>
-
-                <div className={styles.detailItem}>
-                  <p className={styles.detailLabel}>Physical Address</p>
-                  <p className={styles.detailValue}>{profile.address || "Not set"}</p>
-                </div>
-              </div>
-            </section>
-
-            {/* Identity Verification Documents */}
-            <section className={styles.panel}>
-              <div className={styles.panelHead}>
-                <div className={styles.panelTitleWrap}>
-                  <div className={styles.panelIcon}>
-                    <ShieldCheck size={16} />
-                  </div>
-                  <div>
-                    <h3 className={styles.panelTitle}>Identity Verification Documents</h3>
-                    <p className={styles.panelSubtitle}>Credentials uploaded for PetSphere sitter accreditation</p>
-                  </div>
-                </div>
-                <Link href="/sitter/Profile/edit" className={styles.panelLink}>
-                  Upload Documents
-                </Link>
-              </div>
-
-              <div className={styles.documentsGrid}>
-                {["nic_front", "nic_back", "selfie_with_nic"].map((docType) => {
-                  const doc = (profile.documents || []).find((d) => d.type === docType);
-                  const hasUrl = Boolean(doc?.url);
-
-                  return (
-                    <button
-                      key={docType}
-                      type="button"
-                      className={styles.docItem}
-                      onClick={() => doc && setSelectedDocument(doc)}
-                      disabled={!hasUrl}
-                    >
-                      <div className={styles.docThumbWrap}>
-                        {hasUrl ? (
-                          <img
-                            src={doc.url}
-                            alt={`${labelFromType(docType)} thumbnail`}
-                            className={styles.docThumb}
-                          />
-                        ) : (
-                          <div className={styles.docEmptyThumb}>
-                            <FileCheck size={18} />
-                            <span>Pending Upload</span>
-                          </div>
-                        )}
-                      </div>
-                      <div className={styles.docMeta}>
-                        <p className={styles.docTitle}>{labelFromType(docType)}</p>
-                        <p className={styles.docDate}>
-                          {hasUrl
-                            ? doc.submittedAt
-                              ? new Date(doc.submittedAt).toLocaleDateString("en-LK")
-                              : "Uploaded"
-                            : "Not provided"}
-                        </p>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-          </div>
-
-          {/* Right Column */}
-          <div className={styles.rightCol}>
-            {/* Profile Completeness Card */}
-            <section className={styles.panel}>
-              <div className={styles.healthHeader}>
-                <span className={styles.healthTitle}>Profile Completeness</span>
-                <span className={styles.healthPercent}>{completion}%</span>
-              </div>
-
-              <div className={styles.progressBarTrack} aria-hidden="true">
-                <div
-                  className={styles.progressBarFill}
-                  style={{ width: `${completion}%` }}
-                />
-              </div>
-
-              <div className={styles.checklist}>
-                <div className={styles.checkItem}>
-                  <CheckCircle
-                    size={15}
-                    className={
-                      profile.profileImage ? styles.checkIconDone : styles.checkIconPending
-                    }
-                  />
-                  <span>Profile Photo</span>
-                </div>
-                <div className={styles.checkItem}>
-                  <CheckCircle
-                    size={15}
-                    className={profile.bio ? styles.checkIconDone : styles.checkIconPending}
-                  />
-                  <span>Bio & Care Style</span>
-                </div>
-                <div className={styles.checkItem}>
-                  <CheckCircle
-                    size={15}
-                    className={
-                      profile.phone && profile.serviceArea
-                        ? styles.checkIconDone
-                        : styles.checkIconPending
-                    }
-                  />
-                  <span>Contact & Area</span>
-                </div>
-                <div className={styles.checkItem}>
-                  <CheckCircle
-                    size={15}
-                    className={
-                      (profile.documents || []).length >= 3
-                        ? styles.checkIconDone
-                        : styles.checkIconPending
-                    }
-                  />
-                  <span>Verification Documents</span>
-                </div>
-                <div className={styles.checkItem}>
-                  <CheckCircle
-                    size={15}
-                    className={
-                      (profile.services || []).length > 0
-                        ? styles.checkIconDone
-                        : styles.checkIconPending
-                    }
-                  />
-                  <span>Active Services Configured</span>
-                </div>
-              </div>
-            </section>
-
-            {/* Notifications Preferences */}
-            <section className={styles.panel}>
-              <div className={styles.panelHead}>
-                <h3 className={styles.panelTitle}>Preferences</h3>
-              </div>
-
-              <div
-                className={styles.toggleCard}
-                onClick={toggleNotifications}
-                role="switch"
-                aria-checked={profile.notificationsEnabled}
-                tabIndex={0}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    toggleNotifications();
-                  }
-                }}
-              >
-                <div className={styles.toggleInfo}>
-                  <span className={styles.toggleTitle}>Booking Alerts</span>
-                  <span className={styles.toggleDesc}>
-                    {profile.notificationsEnabled
-                      ? "Notifications enabled for bookings"
-                      : "Notifications muted"}
-                  </span>
-                </div>
-                <div
-                  className={`${styles.toggleTrack} ${
-                    profile.notificationsEnabled ? styles.toggleActive : ""
-                  }`}
-                >
-                  <div className={styles.toggleThumb} />
-                </div>
-              </div>
-            </section>
-
-            {/* Trust & Safety Note */}
-            <div className={styles.trustNote}>
-              <LockKeyhole size={16} className={styles.trustIcon} />
-              <div>
-                <strong>Secure Credential Storage</strong>
-                <p style={{ margin: "4px 0 0" }}>
-                  Your identity documents and private contact records are encrypted and only accessible to authorized PetSphere administrators.
-                </p>
-              </div>
-            </div>
           </div>
         </div>
-        <PetAcceptanceSettings />
       </div>
 
       {/* Modal Dialog for Document Inspection */}
@@ -608,3 +280,4 @@ function labelFromType(type) {
   if (type === "selfie_with_nic") return "Selfie with NIC";
   return type || "Document";
 }
+

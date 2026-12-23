@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   WalletCards,
   CalendarCheck,
@@ -14,7 +14,8 @@ import {
   AlertCircle,
   FileText,
 } from "lucide-react";
-import styles from "./earnings.module.css";
+import { ModalDialog } from "../../../components/shared/modal-dialog";
+import styles from "./overview.module.css";
 
 const money = (n) =>
   `Rs. ${Number(n || 0).toLocaleString("en-LK", {
@@ -24,11 +25,11 @@ const money = (n) =>
 
 function LoadingSkeleton() {
   return (
-    <div className={styles.page}>
+    <div className={styles.page} data-petsphere-theme="brand">
       <div className={styles.content}>
         <div style={{ marginBottom: 24 }}>
           <div className={styles.skeleton} style={{ width: 160, height: 28, marginBottom: 8 }} />
-          <div className={styles.skeleton} style={{ width: 320, height: 16 }} />
+          <div className={styles.skeleton} style={{ width: "min(100%, 320px)", height: 16 }} />
         </div>
 
         <div className={styles.statsGrid}>
@@ -53,21 +54,39 @@ export default function EarningsPage() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [replyBusy, setReplyBusy] = useState(false);
+  const [financeBusy, setFinanceBusy] = useState(false);
+  const [bankAccountForm, setBankAccountForm] = useState({ accountHolderName: "", bankName: "", branchName: "", accountNumber: "" });
+  const [payoutAmount, setPayoutAmount] = useState("");
+  const [financeSuccess, setFinanceSuccess] = useState("");
+  const [bankModalOpen, setBankModalOpen] = useState(false);
+  const payoutRequestKey = useRef(null);
+  const payoutSubmitting = useRef(false);
 
   // Filters
   const [activeTab, setActiveTab] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
 
-  useEffect(() => {
-    fetch("/api/sitter/earnings")
-      .then(async (r) => {
-        const d = await r.json();
-        if (!r.ok) throw Error(d.message || "Unable to load earnings.");
-        setData(d);
-      })
-      .catch((e) => setError(e.message || "Unable to load earnings data."))
-      .finally(() => setLoading(false));
+  const loadEarnings = useCallback(async () => {
+    const response = await fetch("/api/sitter/earnings", { cache: "no-store" });
+    const payload = await response.json();
+    if (!response.ok) throw Error(payload.message || "Unable to load earnings.");
+    setData(payload);
+    setBankAccountForm(current => ({
+      ...current,
+      accountHolderName: payload.bankAccount?.accountHolderName || current.accountHolderName,
+      bankName: payload.bankAccount?.bankName || current.bankName,
+      branchName: payload.bankAccount?.branchName || current.branchName,
+    }));
   }, []);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      loadEarnings()
+        .catch((cause) => setError(cause.message || "Unable to load earnings data."))
+        .finally(() => setLoading(false));
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [loadEarnings]);
 
   const summary = data?.summary || {};
   const totalRevenue = summary.totalEarnings || 0;
@@ -78,6 +97,72 @@ export default function EarningsPage() {
     (data?.transactions?.filter((t) => t.status === "completed").length || 0);
 
   const monthlyData = data?.monthly || [];
+  async function saveBankAccount(event) {
+    event.preventDefault();
+    setFinanceBusy(true);
+    setError("");
+    setFinanceSuccess("");
+    try {
+      const response = await fetch("/api/sitter/finance/bank-account", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(bankAccountForm),
+      });
+      const payload = await response.json();
+      if (!response.ok) throw Error(payload.message || "Unable to save bank account.");
+      setBankAccountForm(current => ({ ...current, accountNumber: "" }));
+      setFinanceSuccess("Bank account saved securely.");
+      try {
+        await loadEarnings();
+      } catch {
+        setError("Your bank account was saved, but the updated details could not be loaded. Refresh the page to see them.");
+      }
+      return true;
+    } catch (cause) {
+      setError(cause.message || "Unable to save bank account.");
+      return false;
+    } finally {
+      setFinanceBusy(false);
+    }
+  }
+  async function submitPayout(event) {
+    event.preventDefault();
+    if (payoutSubmitting.current || financeBusy) return;
+    payoutSubmitting.current = true;
+    setFinanceBusy(true);
+    setError("");
+    setFinanceSuccess("");
+    try {
+      const requestSignature = `${payoutAmount}:${data?.bankAccount?.bankAccountId}`;
+      if (payoutRequestKey.current?.signature !== requestSignature) {
+        payoutRequestKey.current = { signature: requestSignature, key: window.crypto.randomUUID() };
+      }
+      const response = await fetch("/api/sitter/finance/payouts", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          amount: payoutAmount,
+          bankAccountId: data?.bankAccount?.bankAccountId,
+          idempotencyKey: payoutRequestKey.current.key,
+        }),
+      });
+      const payload = await response.json();
+      if (!response.ok) throw Error(payload.message || "Unable to request payout.");
+      setFinanceSuccess(`Payout request #${payload.payout.payout_id} for ${money(payload.payout.amount)} submitted.`);
+      payoutRequestKey.current = null;
+      setPayoutAmount("");
+      try {
+        await loadEarnings();
+      } catch {
+        setError("Your payout request was submitted, but the latest balance could not be loaded. Refresh the page to see the updated balance.");
+      }
+    } catch (cause) {
+      setError(cause.message || "Unable to request payout.");
+    } finally {
+      payoutSubmitting.current = false;
+      setFinanceBusy(false);
+    }
+  }
   async function replyToDispute(id) {
     const response = window.prompt('Your response to this complaint');
     if (!response?.trim()) return;
@@ -90,7 +175,7 @@ export default function EarningsPage() {
     } catch (cause) { setError(cause.message); }
     finally { setReplyBusy(false); }
   }
-  const maxMonthly = Math.max(...monthlyData.map((x) => x.amount), 1);
+  const maxMonthly = Math.max(0, ...monthlyData.map(m => Math.abs(m.amount)));
 
   // Filtered transactions
   const filteredTransactions = (() => {
@@ -102,7 +187,7 @@ export default function EarningsPage() {
       list = list.filter((t) => t.status === "completed");
     } else if (activeTab === "in_progress") {
       list = list.filter(
-        (t) => t.status === "in_progress" || t.paymentStatus === "pending"
+        (t) => t.status === "in_progress"
       );
     }
 
@@ -162,20 +247,22 @@ export default function EarningsPage() {
   };
 
   if (loading) return <LoadingSkeleton />;
+  if (!data) return <div className={styles.page}><div className={styles.content}>
+    <h1 className={styles.headTitle}>Earnings</h1>
+    <p role="alert" className={styles.errorBanner}>{error}</p>
+    <button className={styles.secondaryAction} onClick={() => window.location.reload()}>Try again</button>
+  </div></div>;
 
   return (
-    <div className={styles.page}>
+    <div className={styles.page} data-petsphere-theme="brand">
       <div className={styles.content}>
         {/* Header */}
         <header className={styles.head}>
           <div>
             <h1 className={styles.headTitle}>Earnings</h1>
-            <p className={styles.headSubtitle}>
-              Review your completed service revenue, payout status, and transaction history.
-            </p>
           </div>
 
-          <div className={styles.headActions}>
+          <div>
             <button
               type="button"
               className={styles.exportBtn}
@@ -183,167 +270,166 @@ export default function EarningsPage() {
               disabled={!data?.transactions?.length}
             >
               <Download size={14} aria-hidden="true" />
-              Export Statement (CSV)
+              Export CSV
             </button>
           </div>
         </header>
 
-        {error && (
+        {error && !bankModalOpen && (
           <div className={styles.errorBanner} role="alert">
             <AlertCircle size={16} />
             <span>{error}</span>
           </div>
         )}
 
-        {/* 4 Stat Cards */}
-        <section className={styles.statsGrid} aria-label="Earnings metrics">
-          <article className={styles.statCard}>
-            <div className={styles.statCardHead}>
-              <span className={styles.statLabel}>Sitter earnings</span>
-              <span className={styles.statIcon}><WalletCards size={17} /></span>
-            </div>
-            <p className={styles.statValue}>{money(totalRevenue)}</p>
-            <p className={styles.statDetail}>All-time completed earnings</p>
-          </article>
-
-          <article className={styles.statCard}>
-            <div className={styles.statCardHead}>
-              <span className={styles.statLabel}>This Month</span>
-              <span className={styles.statIcon}><CalendarCheck size={17} /></span>
-            </div>
-            <p className={styles.statValue}>{money(monthRevenue)}</p>
-            <p className={styles.statDetail}>Current calendar month</p>
-          </article>
-
-          <article className={styles.statCard}>
-            <div className={styles.statCardHead}>
-              <span className={styles.statLabel}>Awaiting payout</span>
-              <span className={styles.statIcon}><Clock size={17} /></span>
-            </div>
-            <p className={styles.statValue}>{money(pendingPayout)}</p>
-            <p className={styles.statDetail}>Pending plus available earnings</p>
-          </article>
-
-          <article className={styles.statCard}>
-            <div className={styles.statCardHead}>
-              <span className={styles.statLabel}>Completed Bookings</span>
-              <span className={styles.statIcon}><FileText size={17} /></span>
-            </div>
-            <p className={styles.statValue}>{completedCount}</p>
-            <p className={styles.statDetail}>Successfully finished bookings</p>
-          </article>
+        {financeSuccess && <p className={styles.successBanner} role="status">{financeSuccess}</p>}
+        <section className={styles.statsGrid} aria-label="Earnings overview">
+          {[
+            [WalletCards, "Net earnings", money(totalRevenue), "After fees and adjustments"],
+            [CalendarCheck, "This month", money(monthRevenue), "Net earnings this month"],
+            [Clock, "Awaiting payout", money(pendingPayout), "Pending, available and reserved"],
+            [FileText, "Completed bookings", completedCount, "Across all earnings records"],
+          ].map(([Icon, label, value, detail]) => (
+            <article className={styles.stat} key={label}>
+              <div><i><Icon size={18} /></i>{label}</div>
+              <strong>{value}</strong>
+              <small>{detail}</small>
+            </article>
+          ))}
         </section>
 
-        <section className={styles.tablePanel} aria-label="Earnings balances" style={{ padding: 20, marginBottom: 18 }}>
-          <h2>Balance by status</h2>
-          <p>Pending {money(summary.pending)} · Available {money(summary.available)} · On hold {money(summary.onHold)} · Paid out {money(summary.paidOut)}</p>
-        </section>
-        <section className={styles.tablePanel} aria-label="Payout history" style={{ padding: 20, marginBottom: 18 }}>
-          <h2>Bank payout history</h2>
-          {data?.payouts?.length ? data.payouts.map(row => <p key={row.payout_id}>Booking earning #{row.earning_id} · {money(row.amount)} · {row.status} · {row.bank_reference || 'Reference pending'}</p>) : <p>No bank transfers recorded yet.</p>}
-        </section>
-        <section className={styles.tablePanel} aria-label="Disputes" style={{ padding: 20, marginBottom: 18 }}>
-          <h2>Service complaints</h2>
-          {data?.disputes?.length ? data.disputes.map(row => <div key={row.dispute_id}><p>Booking #{row.booking_id} · {row.reason} · {row.status}</p><p>{row.description}</p>{row.sitter_response ? <p>Your response: {row.sitter_response}</p> : ['OPEN', 'UNDER_REVIEW'].includes(row.status) && <button disabled={replyBusy} onClick={() => replyToDispute(row.dispute_id)}>Respond</button>}</div>) : <p>No service complaints.</p>}
-        </section>
-        {/* 2-Column Section: Monthly Overview & Payout Details */}
-        <section className={styles.midGrid}>
-          {/* Monthly Bar Chart */}
-          <div className={styles.panel}>
-            <div className={styles.panelHead}>
+        <div className={styles.midGrid}>
+          <section className={styles.wallet} aria-label="Bank account and withdrawal">
+            <div className={styles.balance}>
+              <h2><WalletCards size={20} />Available to withdraw</h2>
+              <strong>{money(summary.available)}</strong>
+              <p>Released earnings from completed bookings</p>
+            </div>
+            <div className={styles.bank}>
+              <Building2 size={20} />
               <div>
-                <h2 className={styles.panelTitle}>Monthly Earnings</h2>
-                <p className={styles.panelSubtitle}>Recorded sitter earnings over the last 6 months</p>
+                <strong>{data.bankAccount?.bankName || "Bank account"}</strong>
+                <small>{data.bankAccount
+                  ? [data.bankAccount.branchName, data.bankAccount.accountNumberMasked].filter(Boolean).join(" · ")
+                  : "Add an account to request a payout."}</small>
               </div>
+              <button type="button" disabled={financeBusy} onClick={() => { setError(""); setBankModalOpen(true); }}>
+                {data.bankAccount ? "Edit account" : "Add account"}
+              </button>
             </div>
+            <form onSubmit={submitPayout} className={styles.payoutForm}>
+              <label>Amount (LKR)
+                <input required type="number" placeholder="0.00" min="0.01" max={summary.available} step="0.01"
+                  value={payoutAmount} onChange={event => setPayoutAmount(event.target.value)}
+                  disabled={financeBusy || !data.bankAccount || Number(summary.available) <= 0} />
+              </label>
+              <button type="submit" className={styles.primaryAction}
+                disabled={financeBusy || !data.bankAccount || Number(summary.available) <= 0}>Request payout</button>
+            </form>
+          </section>
 
-            {monthlyData.length > 0 ? (
-              <>
-                <div
-                  className={styles.chartContainer}
-                  role="img"
-                  aria-label="Monthly earnings chart"
-                >
-                  {monthlyData.map((m) => {
-                    const percent = Math.max(5, Math.round((m.amount / maxMonthly) * 100));
-                    return (
-                      <div key={m.label} className={styles.chartBarWrapper}>
-                        {m.amount > 0 && (
-                          <span className={styles.chartBarAmount}>
-                            {m.amount >= 1000 ? `${(m.amount / 1000).toFixed(1)}k` : m.amount}
-                          </span>
-                        )}
-                        <div
-                          className={styles.chartBar}
-                          style={{ height: `${percent}%` }}
-                          title={`${m.label}: ${money(m.amount)}`}
-                        />
-                        <span className={styles.chartBarLabel}>{m.label}</span>
-                      </div>
-                    );
-                  })}
-                </div>
-                <div className={styles.chartSummaryFoot}>
-                  <span>Amounts in Sri Lankan Rupees (LKR)</span>
-                  <span>Highest month: {money(maxMonthly)}</span>
-                </div>
-              </>
-            ) : (
-              <div className={styles.emptyBlock}>
-                <p>No monthly revenue records available yet.</p>
-              </div>
-            )}
-          </div>
-
-          {/* Payout Details */}
-          <div className={styles.panel}>
-            <div className={styles.payoutBox}>
-              <div className={styles.panelHead}>
-                <div>
-                  <h2 className={styles.panelTitle}>Payout Information</h2>
-                  <p className={styles.panelSubtitle}>Manual bank transfers recorded by PetSphere</p>
-                </div>
-              </div>
-
-              <div className={styles.payoutAmountRow}>
-                <p className={styles.payoutAmountLabel}>Current Pending Balance</p>
-                <p className={styles.payoutAmountNumber}>{money(pendingPayout)}</p>
-              </div>
-
-              <div className={styles.payoutMetaList}>
-                <div className={styles.payoutMetaItem}>
-                  <span className={styles.payoutMetaLabel}>Payout Schedule</span>
-                  <span className={styles.payoutMetaVal}>After completion and dispute review</span>
-                </div>
-                <div className={styles.payoutMetaItem}>
-                  <span className={styles.payoutMetaLabel}>Minimum Threshold</span>
-                  <span className={styles.payoutMetaVal}>No minimum configured</span>
-                </div>
-                <div className={styles.payoutMetaItem}>
-                  <span className={styles.payoutMetaLabel}>Platform Fee</span>
-                  <span className={styles.payoutMetaVal}>Recorded per payment</span>
-                </div>
-              </div>
-
-              <div className={styles.payoutAccountCard}>
-                <Building2 size={18} className={styles.payoutAccountIcon} />
-                <div className={styles.payoutAccountInfo}>
-                  <p className={styles.payoutAccountTitle}>Manual payout history</p>
-                  <p className={styles.payoutAccountDesc}>{data?.payouts?.length ? `${data.payouts.length} payout record(s); ${money(summary.paidOut)} transferred` : 'No bank transfers recorded yet'}</p>
-                </div>
-                <Link href="/sitter/Profile/edit" className={styles.accountSettingsLink}>
-                  Edit
-                </Link>
-              </div>
+          <section className={styles.panel}>
+            <div className={styles.sectionHeading}>
+              <h2>Monthly earnings</h2><small>Last 6 months · LKR</small>
             </div>
+            {maxMonthly ? <ul className={styles.chart}>
+              {monthlyData.map(m => (
+                <li key={m.label}>
+                  <span>{m.label}</span>
+                  <div aria-hidden="true">
+                    <i data-negative={m.amount < 0} style={{ width: Math.abs(m.amount) / maxMonthly * 100 + "%" }} />
+                  </div>
+                  <strong>{money(m.amount)}</strong>
+                </li>
+              ))}
+            </ul> : <p className={styles.emptyMessage}>No earnings recorded in the last six months.</p>}
+          </section>
+        </div>
+
+        <section className={styles.panel} aria-label="Earnings balances">
+          <h2>Balance breakdown</h2>
+          <dl className={styles.breakdown}>
+            {[
+              ["Pending release", summary.pending],
+              ["Reserved for payout", summary.reserved],
+              ["On hold", summary.onHold],
+              ["Paid out", summary.paidOut],
+            ].map(([label, amount]) => <div key={label}><dt>{label}</dt><dd>{money(amount)}</dd></div>)}
+          </dl>
+          <div className={styles.adjustments}>
+            <span>Refunds <strong>{money(summary.refunded)}</strong></span>
+            <span>Chargebacks <strong>{money(summary.chargebacks)}</strong></span>
+            <span>Potential recovery <strong>{money(summary.payoutRecovery)}</strong></span>
           </div>
+          {Number(summary.payoutRecovery) > 0 && <p className={styles.errorBanner} role="alert">
+            A prior transfer exceeds your adjusted earnings. The difference requires administrator review. Completed transfers are not automatically reversed.
+          </p>}
         </section>
 
+        <ModalDialog open={bankModalOpen} title={data.bankAccount ? "Update bank account" : "Add bank account"}
+          onClose={() => { if (!financeBusy) setBankModalOpen(false); }}>
+          <p className={styles.modalIntro}>Only the last four digits will be visible after saving. Existing payout requests keep their original bank details.</p>
+          {error && <p className={styles.errorBanner} role="alert">{error}</p>}
+          <form onSubmit={async event => { if (await saveBankAccount(event)) setBankModalOpen(false); }} className={styles.financeForm}>
+            <label>Account holder name<input required maxLength={120} value={bankAccountForm.accountHolderName} onChange={event => setBankAccountForm(current => ({ ...current, accountHolderName: event.target.value }))} /></label>
+            <label>Bank name<input required maxLength={120} value={bankAccountForm.bankName} onChange={event => setBankAccountForm(current => ({ ...current, bankName: event.target.value }))} /></label>
+            <label>Branch name<input required maxLength={120} value={bankAccountForm.branchName} onChange={event => setBankAccountForm(current => ({ ...current, branchName: event.target.value }))} /></label>
+            <label>Account number<input required type="password" inputMode="numeric" autoComplete="new-password" maxLength={40} value={bankAccountForm.accountNumber} onChange={event => setBankAccountForm(current => ({ ...current, accountNumber: event.target.value }))} placeholder="Enter full number to save" /></label>
+            <div className={styles.modalActions}><button type="button" className={styles.secondaryAction} onClick={() => setBankModalOpen(false)}>Cancel</button><button type="submit" className={styles.primaryAction} disabled={financeBusy}>{financeBusy ? "Saving…" : "Save bank account"}</button></div>
+          </form>
+        </ModalDialog>
+        <div className={styles.activityGrid}>
+        <section className={styles.activityPanel} aria-label="Payout history">
+          <div className={styles.sectionHeading}>
+            <div>
+              <h2>Payout history</h2>
+            </div>
+          </div>
+          {data?.payouts?.length ? data.payouts.map(row => (
+            <article className={styles.activityItem} key={row.payout_id}>
+              <span className={styles.activityIcon}><WalletCards size={17} /></span>
+              <div className={styles.activityDetails}>
+                <div className={styles.activityTopline}>
+                  <strong>{money(row.amount)}</strong>
+                  <span className={styles.activityStatus} data-status={row.status}>{row.status}</span>
+                </div>
+                <p>{row.bank_reference || "Reference pending"} · {row.bank_name_snapshot || "Bank"} · •••• {row.account_last4_snapshot || "—"}</p>
+                {row.review_reason && <p className={styles.reviewNote} role="status">Admin review: {row.review_reason}</p>}
+                <div className={styles.allocationList}>
+                  {row.allocations.map(item => <small key={item.earning_id}>Booking #{item.booking_id}: {money(item.amount)}</small>)}
+                </div>
+              </div>
+            </article>
+          )) : <p className={styles.emptyMessage}>No payout requests yet.</p>}
+        </section>
+        <section className={styles.activityPanel} aria-label="Disputes">
+          <div className={styles.sectionHeading}>
+            <div>
+              <h2>Service complaints</h2>
+            </div>
+          </div>
+          {data?.disputes?.length ? data.disputes.map(row => (
+            <article className={styles.disputeItem} key={row.dispute_id}>
+              <div className={styles.activityTopline}>
+                <strong>Booking #{row.booking_id}</strong>
+                <span className={styles.activityStatus} data-status={row.status}>{row.status.replaceAll("_", " ")}</span>
+              </div>
+              <p className={styles.disputeReason}>{row.reason}</p>
+              <p className={styles.disputeDescription}>{row.description}</p>
+              {row.sitter_response ? (
+                <p className={styles.reviewNote}>Your response: {row.sitter_response}</p>
+              ) : ["OPEN", "UNDER_REVIEW"].includes(row.status) && (
+                <button className={styles.secondaryAction} disabled={replyBusy} onClick={() => replyToDispute(row.dispute_id)}>Respond</button>
+              )}
+            </article>
+          )) : <p className={styles.emptyMessage}>No service complaints.</p>}
+        </section>
+        </div>
         {/* Transactions Table Panel */}
         <section className={styles.tablePanel}>
           <div className={styles.tablePanelHead}>
             <div>
-              <h2 className={styles.panelTitle}>Booking Transactions</h2>
+              <h2>Booking transactions</h2>
               <p className={styles.panelSubtitle}>
                 {filteredTransactions.length} {filteredTransactions.length === 1 ? "record" : "records"} found
               </p>
@@ -352,7 +438,7 @@ export default function EarningsPage() {
               href="/sitter/earnings/transactions"
               className={styles.viewLink}
             >
-              View Full History <ChevronRight size={14} />
+              View full history <ChevronRight size={14} />
             </Link>
           </div>
 
@@ -362,30 +448,30 @@ export default function EarningsPage() {
               <button
                 type="button"
                 className={`${styles.segmentBtn} ${activeTab === "all" ? styles.active : ""}`}
-                onClick={() => setActiveTab("all")}
+                aria-pressed={activeTab === "all"} onClick={() => setActiveTab("all")}
               >
                 All ({data?.transactions?.length || 0})
               </button>
               <button
                 type="button"
                 className={`${styles.segmentBtn} ${activeTab === "completed" ? styles.active : ""}`}
-                onClick={() => setActiveTab("completed")}
+                aria-pressed={activeTab === "completed"} onClick={() => setActiveTab("completed")}
               >
                 Completed ({completedCount})
               </button>
               <button
                 type="button"
                 className={`${styles.segmentBtn} ${activeTab === "in_progress" ? styles.active : ""}`}
-                onClick={() => setActiveTab("in_progress")}
+                aria-pressed={activeTab === "in_progress"} onClick={() => setActiveTab("in_progress")}
               >
-                In Progress ({(data?.transactions?.length || 0) - completedCount})
+                In Progress ({data.transactions.filter(t => t.status === "in_progress").length})
               </button>
             </div>
 
             <div className={styles.searchWrap}>
-              <Search size={14} className={styles.searchIcon} />
+              <Search size={16} aria-hidden="true" />
               <input
-                type="text"
+                type="search" aria-label="Search transactions"
                 className={styles.searchInput}
                 placeholder="Search pet, owner, service..."
                 value={searchQuery}
@@ -394,134 +480,33 @@ export default function EarningsPage() {
             </div>
           </div>
 
-          {/* Desktop Table View */}
-          {filteredTransactions.length > 0 ? (
-            <>
-              <div className={styles.tableContainer}>
-                <table className={styles.table}>
-                  <thead>
-                    <tr>
-                      <th>Date</th>
-                      <th>Pet & Owner</th>
-                      <th>Service</th>
-                      <th>Amount</th>
-                      <th>Status</th>
-                      <th></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filteredTransactions.map((t) => {
-                      const isCompleted = t.status === "completed";
-                      return (
-                        <tr key={t.id}>
-                          <td className={styles.dateCell}>
-                            {t.date
-                              ? new Intl.DateTimeFormat("en-LK", {
-                                  month: "short",
-                                  day: "numeric",
-                                  year: "numeric",
-                                }).format(new Date(t.date))
-                              : "—"}
-                            <div className={styles.dateSub}>Ref #{t.id}</div>
-                          </td>
-
-                          <td>
-                            <div className={styles.petCell}>
-                              <span className={styles.petIcon}>
-                                <PawPrint size={15} />
-                              </span>
-                              <div>
-                                <div className={styles.petTitle}>{t.pet || "Pet"}</div>
-                                <div className={styles.ownerSubtitle}>Owner: {t.owner || "Client"}</div>
-                              </div>
-                            </div>
-                          </td>
-
-                          <td>
-                            <span className={styles.serviceTag}>{t.service || "Pet care"}</span>
-                          </td>
-
-                          <td className={styles.amountCell}>{money(t.total)}</td>
-
-                          <td>
-                            <span
-                              className={`${styles.statusBadge} ${
-                                isCompleted ? styles.statusCompleted : styles.statusPending
-                              }`}
-                            >
-                              <span className={styles.statusDot} />
-                              {isCompleted ? "Completed" : "In Progress"}
-                            </span>
-                          </td>
-
-                          <td style={{ textAlign: "right" }}>
-                            <Link
-                              href={`/sitter/bookings/${t.id}`}
-                              className={styles.viewLink}
-                            >
-                              View Booking
-                            </Link>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-
-              {/* Mobile View */}
-              <div className={styles.mobileList}>
-                {filteredTransactions.map((t) => (
-                  <div key={t.id} className={styles.mobileCard}>
-                    <div className={styles.mobileCardTop}>
-                      <div>
-                        <strong>{t.pet}</strong>
-                        <div style={{ fontSize: 11, color: "#7a6e70" }}>Owner: {t.owner}</div>
+          {filteredTransactions.length ? (
+            <ul className={styles.transactions}>
+              {filteredTransactions.map(t => (
+                <li key={t.earningId ?? t.id}>
+                  <Link href={`/sitter/bookings/${t.id}`}>
+                    <div className={styles.pet}>
+                      <i><PawPrint size={18} /></i>
+                      <div><strong>{t.pet || "Pet"} · #{t.id}</strong>
+                        <small>{[t.service, t.owner].filter(Boolean).join(" · ")}</small>
                       </div>
-                      <span
-                        className={`${styles.statusBadge} ${
-                          t.status === "completed" ? styles.statusCompleted : styles.statusPending
-                        }`}
-                      >
-                        {t.status === "completed" ? "Completed" : "In Progress"}
-                      </span>
                     </div>
-
-                    <div className={styles.mobileCardMid}>
-                      <span>{t.service}</span>
-                      <span>
-                        {t.date
-                          ? new Intl.DateTimeFormat("en-LK", {
-                              month: "short",
-                              day: "numeric",
-                            }).format(new Date(t.date))
-                          : "—"}
-                      </span>
+                    <div>
+                      <span className={styles.activityStatus} data-status={t.status}>{t.status.replaceAll("_", " ")}</span>
+                      <small>{t.date && new Date(t.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}</small>
                     </div>
-
-                    <div className={styles.mobileCardBot}>
+                    <div className={styles.amount}>
                       <strong>{money(t.total)}</strong>
-                      <Link
-                        href={`/sitter/bookings/${t.id}`}
-                        className={styles.viewLink}
-                      >
-                        View Details
-                      </Link>
+                      <small>{t.availabilityReason && t.availabilityReason + " · "}Withdrawable {money(t.withdrawableAmount)}</small>
                     </div>
-                  </div>
-                ))}
-              </div>
-            </>
-          ) : (
-            <div className={styles.emptyBlock}>
-              <h3>No transactions found</h3>
-              <p>
-                {searchQuery
-                  ? `No bookings match "${searchQuery}".`
-                  : "Completed bookings will appear here once care sessions conclude."}
-              </p>
-            </div>
-          )}
+                    <ChevronRight size={16} />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : <div className={styles.emptyBlock}>
+            <p>{searchQuery || activeTab !== "all" ? "No transactions match your filters." : "Your transactions will appear here as you earn."}</p>
+          </div>}
         </section>
       </div>
     </div>

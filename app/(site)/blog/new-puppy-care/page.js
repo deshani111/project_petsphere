@@ -1,5 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
+import { ArrowLeft, Clock, Link2 } from "lucide-react";
+import CopyArticleLink from "./copy-article-link";
 import styles from "./page.module.css";
 
 // @next-codemod-ignore Cache Components adoption: this segment temporarily allows blocking.
@@ -9,32 +11,29 @@ import styles from "./page.module.css";
 export default function NewPuppyCareArticle() {
   return (
     <main className={styles.articlePage}>
-      <article>
-        <header className={styles.articleHeader}>
-          <Link className={styles.backLink} href="/blog">
-            &larr; Back to Pet Care Blog
-          </Link>
+      <article className={styles.article}>
+        <nav className={styles.toolbar} aria-label="Article actions">
+          <Link className={styles.backLink} href="/blog" aria-label="Back to blog" title="Back to blog"><ArrowLeft size={18} /></Link>
+          <strong>PetSphere Blog</strong>
+          <CopyArticleLink />
+        </nav>
 
-          <span className={styles.articleLabel}>Pet Health</span>
-
-          <h1>The Essential Guide to New Puppy Care</h1>
-
-          <p className={styles.articleLead}>
-            Welcoming a new furry friend into your home is an exciting
-            journey. Here is how to make the first days calm, safe, and full
-            of connection.
-          </p>
-
-          <div className={styles.author}>
-            <span className={styles.avatar}>EC</span>
-            <div>
-              <strong>Dr. Emily Chen</strong>
-              <span>May 12, 2024&nbsp; · &nbsp;8 min read</span>
+        <header className={styles.hero}>
+          <div className={styles.heroCopy}>
+            <div className={styles.meta}>
+              <span className={styles.articleLabel}>Pet Health</span>
+              <span><Clock size={15} /> 8 min read</span>
+            </div>
+            <h1>The Essential Guide to New Puppy Care</h1>
+            <p className={styles.articleLead}>
+              Welcoming a new furry friend into your home is an exciting journey. Here is how to make the first days calm, safe, and full of connection.
+            </p>
+            <div className={styles.author}>
+              <span className={styles.avatar}>EC</span>
+              <div><strong>Dr. Emily Chen</strong><span>May 12, 2024</span></div>
             </div>
           </div>
-        </header>
-
-        <div className={styles.cover}>
+          <div className={styles.cover}>
           <Image
             src="/blog-featured-puppy.webp"
             alt="Golden puppy relaxing in a bright living room"
@@ -43,7 +42,9 @@ export default function NewPuppyCareArticle() {
             sizes="(max-width: 760px) 88vw, (max-width: 850px) 88vw, 91.5vw"
             priority
           />
-        </div>
+          </div>
+        </header>
+        <p className={styles.caption}>A calm, welcoming start helps your puppy settle into their new home.</p>
 
         <div className={styles.articleLayout}>
           <aside className={styles.contents}>

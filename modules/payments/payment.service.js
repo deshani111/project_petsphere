@@ -19,6 +19,7 @@ export async function getSitterPaymentTransactions(sitterId, { page = 1, range =
       where,
       select: {
         earning_id: true,
+        booking_id: true,
         created_at: true,
         gross_amount: true,
         commission_amount: true,
@@ -29,7 +30,7 @@ export async function getSitterPaymentTransactions(sitterId, { page = 1, range =
         payment: { select: { gateway_payment_id: true } },
         booking: { select: { pet: { select: { pet_name: true } }, service_type: { select: { name: true } } } },
       },
-      orderBy: { created_at: "desc" },
+      orderBy: [{ created_at: "desc" }, { earning_id: "desc" }],
       skip: (page - 1) * take,
       take,
     }),
@@ -38,6 +39,7 @@ export async function getSitterPaymentTransactions(sitterId, { page = 1, range =
   ]);
   const transactions = payments.map((payment) => ({
     id: payment.earning_id,
+    bookingId: payment.booking_id,
     date: payment.created_at,
     description: `${payment.booking?.service_type?.name || "Pet care"} · ${payment.booking?.pet?.pet_name || "Booking"}`,
     amount: Number(payment.gross_amount),

@@ -4,7 +4,7 @@ const { PHASE_DEVELOPMENT_SERVER } = require("next/constants");
 
 /** @type {import('next').NextConfig} */
 const nextConfig = (phase) => ({
-  distDir: phase === PHASE_DEVELOPMENT_SERVER ? ".next-dev" : ".next",
+  distDir: process.env.PETSPHERE_E2E_DATABASE_URL ? ".next-e2e" : phase === PHASE_DEVELOPMENT_SERVER ? ".next-dev" : ".next",
 
   experimental: {
     agentUpgrade: "security",
@@ -39,7 +39,7 @@ const nextConfig = (phase) => ({
               "connect-src 'self'",
               "object-src 'none'",
               "base-uri 'self'",
-              "form-action 'self'",
+              "form-action 'self' https://sandbox.payhere.lk https://www.payhere.lk",
               "frame-ancestors 'none'",
               "upgrade-insecure-requests",
             ].join("; "),

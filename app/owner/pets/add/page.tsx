@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { combinePetNotes } from "../../../../lib/pet-notes";
 import { getApiMessage } from "../../../../lib/pet-api";
+import { ArrowLeft } from "lucide-react";
 type AddPetForm = {
   pet_name: string;
   species: string;
@@ -401,15 +402,11 @@ function AddPetPage() {
     <div className="min-h-[calc(100vh-60px)] bg-[#fff8f7]">
       <main className="w-full px-4 py-7 sm:px-5 sm:py-9 lg:px-8">
         <div className="mx-auto max-w-6xl">
-          <div className="mb-5">
+          <div className="mb-5 flex flex-wrap items-center gap-4">
+            <Link href={bookingReturn} className="inline-flex h-10 items-center gap-2 rounded-xl border border-[#e7cecc] bg-white px-4 text-sm font-semibold text-[#8f3d42] shadow-sm transition hover:border-[#b9565b] hover:bg-[#fff5f3] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a63842]"><ArrowLeft size={16} aria-hidden="true" />Back</Link>
             <div>
-              <Link
-                href={bookingReturn}
-                className="mb-1 inline-flex items-center gap-1 text-xs text-[#8b7d7e] hover:text-[#ab3d42]"
-              >
-                My Pets <span aria-hidden="true">&rsaquo;</span> Add New Pet
-              </Link>
               <h1 className="page-title text-[#29252b]">Add New Pet</h1>
+              <p className="mt-1 text-xs text-[#a63842]">Fields marked * are required.</p>
             </div>
           </div>
             <form
@@ -421,7 +418,7 @@ function AddPetPage() {
             >
               <section className="mb-5 rounded-2xl border border-[#f0dada] bg-white p-4 shadow-[0_3px_16px_rgba(117,55,59,0.04)] sm:p-5">
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
-                  <label className="group relative flex size-20 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-full border-2 border-dashed border-[#e8c7c7] bg-[#fff8f7] text-[#a63842] transition hover:border-[#c96f73] sm:size-24">
+                  <label className="group relative flex size-20 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-full border-2 border-dashed border-[#e8c7c7] bg-[#fff8f7] text-[#a63842] transition hover:border-[#c96f73] sm:size-24" aria-label="Upload pet photo">
                     {photoPreview ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img src={photoPreview} alt="Pet photo preview" className="size-full object-cover" />
@@ -436,6 +433,7 @@ function AddPetPage() {
                     )}
                     <input type="file" accept=".jpg,.jpeg,.png,.webp,.gif,.bmp" className="sr-only" onChange={handlePetPhotoChange} />
                   </label>
+                  {photoPreview && <button type="button" className="text-xs font-semibold text-[#a63842] underline" onClick={() => { URL.revokeObjectURL(photoPreview); setPhotoPreview(""); setPhotoFile(null); setValue("photo", ""); }}>Remove photo</button>}
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <h2 className="text-base font-semibold text-[#30272a]">Pet Photo</h2>
@@ -508,17 +506,16 @@ function AddPetPage() {
                       <div className="flex justify-end text-[11px] text-[#9f8e8f]">{form.about.length} / 2000</div>
                     </FieldGroup>
                   </section>
-                  <section className="rounded-2xl border border-[#f0dada] bg-white p-3 shadow-[0_2px_10px_rgba(117,55,59,0.03)] sm:p-4">
-                    <h2 className="mb-1 flex items-center gap-2 text-lg font-semibold text-[#a63842]">
+                  {false && <section className="rounded-2xl border border-[#f0dada] bg-white p-3 shadow-[0_2px_10px_rgba(117,55,59,0.03)] sm:p-4">
+                    <h2 className="hidden mb-1 flex items-center gap-2 text-lg font-semibold text-[#a63842]">
                       <span aria-hidden="true">✚</span>
                       Medications &amp; Health Notes
                     </h2>
-                    <p className="mb-4 text-xs leading-5 text-[#857a7d]">Record medications, dosages, allergies, or ongoing conditions. Leave this blank if it does not apply.</p>
+                    <p className="hidden mb-4 text-xs leading-5 text-[#857a7d]">Record medications, dosages, allergies, or ongoing conditions. Leave this blank if it does not apply.</p>
                     <FieldGroup error={errors.medications}>
-                      <textarea aria-label="Medications and Health Notes" value={form.medications} onChange={(event) => setValue("medications", event.target.value)} onBlur={() => handleFieldBlur("medications")} rows={1} className="w-full rounded-lg border border-[#eedddd] bg-white px-3 py-2 text-sm leading-6 text-[#403537] outline-none placeholder:text-[#bdaaaa] focus:border-[#c96f73]" placeholder="e.g. No chronic medications. Occasional monthly flea and tick preventative..." />
-                      <div className="flex justify-end text-[11px] text-[#9f8e8f]">{form.medications.length} / 500</div>
+                      <textarea aria-label="Medications and Health Notes" value={form.medications} onChange={(event) => setValue("medications", event.target.value)} onBlur={() => handleFieldBlur("medications")} rows={1} className="hidden" />
                     </FieldGroup>
-                  </section>
+                  </section>}
                   <section className="flex flex-col rounded-2xl border border-[#f0dada] bg-white p-3 shadow-[0_2px_10px_rgba(117,55,59,0.03)] sm:p-4 lg:flex-1">
                     <h2 className="mb-4 text-lg font-semibold text-[#a63842]">Care Instructions</h2>
                     <FieldGroup error={errors.care_instructions}>
@@ -559,15 +556,15 @@ function AddPetPage() {
                         </div>
                       </FieldGroup>
                       <FieldGroup error={errors.last_dental_check}>
-                        <FieldLabel>Last Dental / Vaccination</FieldLabel>
+                        <span className="hidden"><FieldLabel>Last Dental / Vaccination</FieldLabel></span>
                         <div className="relative">
                           <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-[#a63842]">
                             <CalendarIcon />
                           </span>
-                          <input type="date" max={todayDateValue} value={form.last_dental_check} onChange={(event) => setValue("last_dental_check", event.target.value)} onBlur={() => handleFieldBlur("last_dental_check")} className="h-10 w-full rounded-lg border border-[#eedddd] bg-white pl-9 pr-3 text-sm text-[#403537] outline-none focus:border-[#c96f73]" />
+                          <input type="hidden" value={form.last_dental_check} onChange={(event) => setValue("last_dental_check", event.target.value)} />
                         </div>
                       </FieldGroup>
-                      <div className="flex items-start gap-3 rounded-xl border border-[#f0e5e6] bg-[#fffafa] p-3 text-xs leading-5 text-[#857a7d]">
+                      <div className="hidden flex items-start gap-3 rounded-xl border border-[#f0e5e6] bg-[#fffafa] p-3 text-xs leading-5 text-[#857a7d]">
                         <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-[#a63842]">
                           <path d="M12 3 5.5 5.5v5.3c0 4.3 2.8 8.2 6.5 10.2 3.7-2 6.5-5.9 6.5-10.2V5.5L12 3Z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
                         </svg>
@@ -610,7 +607,8 @@ function AddPetPage() {
                   </section>
                 </aside>
               </div>
-              <div className="mt-5 flex flex-col-reverse gap-3 border-t border-[#f3e5e5] pt-4 sm:flex-row sm:justify-end">
+              {submitError || Object.keys(errors).length > 0 ? <p role="alert" className="mb-3 rounded-lg border border-[#f1caca] bg-[#fff4f4] px-3 py-2 text-sm text-[#b23f43]">{submitError || "Please fix the highlighted fields before saving."}</p> : null}
+              <div className="sticky bottom-0 z-20 mt-5 flex flex-col-reverse gap-3 border-t border-[#f3e5e5] bg-[#fff8f7]/95 py-4 backdrop-blur-sm sm:flex-row sm:justify-end">
                 <Link href={bookingReturn} className="inline-flex h-10 items-center justify-center rounded-lg border border-[#f0dada] bg-white px-5 text-sm font-medium text-[#705f61] transition hover:bg-[#fff7f7]">
                   Cancel
                 </Link>
@@ -618,7 +616,6 @@ function AddPetPage() {
                   {isSaving ? "Saving..." : "Add My Pet"}
                 </button>
               </div>
-              {submitError ? <p className="pt-1 text-right text-sm font-medium text-[#c24a50]">{submitError}</p> : null}
               {saveMessage ? <p className="pt-1 text-right text-sm font-medium text-[#3caa88]">{saveMessage}</p> : null}
             </form>
           </div>

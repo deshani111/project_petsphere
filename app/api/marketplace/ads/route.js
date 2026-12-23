@@ -13,6 +13,7 @@ import {
 export const runtime = "nodejs";
 const IMAGE_TYPES = new Map([["image/jpeg", ".jpg"], ["image/png", ".png"], ["image/webp", ".webp"]]);
 const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
+const recentSubmissions = new Map();
 
 export async function GET() {
   try {
@@ -26,6 +27,9 @@ export async function GET() {
 export async function POST(request) {
   const seller = await getCurrentMarketplaceSeller();
   if (!seller) return NextResponse.json({ message: "Please log in as a pet owner or pet sitter." }, { status: 401 });
+  const idempotencyKey = request.headers.get("x-idempotency-key");
+  const sellerKey = `${seller.ownerId ?? seller.sitterId}:${idempotencyKey || ""}`;
+  if (idempotencyKey && recentSubmissions.has(sellerKey)) return NextResponse.json(recentSubmissions.get(sellerKey), { status: 201 });
 
   let formData;
   try { formData = await request.formData(); } catch { return NextResponse.json({ message: "Please submit a valid listing." }, { status: 400 }); }
@@ -68,13 +72,21 @@ export async function POST(request) {
       goodWithOtherPets: formData.get("goodWithOtherPets") === "on" || formData.get("goodWithOtherPets") === "true",
       specialCareNeeded: formData.get("specialCareNeeded") === "on" || formData.get("specialCareNeeded") === "true",
     };
+    if (care.specialCareNeeded && validation.values.description.length < 40) {
+      return NextResponse.json({ message: "Describe the special care this pet needs in the listing description." }, { status: 400 });
+    }
     const result = await createListing({
       seller,
       values: validation.values,
       photoUrls,
       care,
     });
-    return NextResponse.json({ message: "Your ad was submitted for review.", ...result }, { status: 201 });
+    const response = { message: "Your ad was submitted for review. It will appear after moderation.", ...result };
+    if (idempotencyKey) {
+      recentSubmissions.set(sellerKey, response);
+      setTimeout(() => recentSubmissions.delete(sellerKey), 10 * 60 * 1000);
+    }
+    return NextResponse.json(response, { status: 201 });
   } catch (error) {
     await Promise.all(savedPaths.map((savedPath) => unlink(savedPath).catch(() => {})));
     console.error("Marketplace ad creation failed:", error);

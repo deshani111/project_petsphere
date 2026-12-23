@@ -1,11 +1,17 @@
 import { APIRequestContext, expect, test } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
 
 async function postLogin(
   request: APIRequestContext,
   payload: Record<string, unknown>
 ) {
+  const isolated = Boolean(process.env.PETSPHERE_E2E_DATABASE_URL);
+  const uniquePayload = isolated && typeof payload.email === 'string' && payload.email.endsWith('@example.invalid')
+    ? { ...payload, email: `e2e-${randomUUID()}@example.invalid` }
+    : payload;
   return request.post('/api/auth/login', {
-    data: payload,
+    data: uniquePayload,
+    ...(isolated ? { headers: { 'x-real-ip': 'unknown', 'x-forwarded-for': randomUUID() } } : {}),
   });
 }
 
@@ -75,6 +81,7 @@ test.describe('PetSphere login API validation', () => {
     const response = await request.post('/api/auth/login', {
       headers: {
         'Content-Type': 'application/json',
+        ...(process.env.PETSPHERE_E2E_DATABASE_URL ? { 'x-real-ip': 'unknown', 'x-forwarded-for': randomUUID() } : {}),
       },
       data: Buffer.from('{"email":'),
     });

@@ -1,5 +1,5 @@
 export function commissionBps(value) {
-  const rate = value === undefined || value === '' ? 1000 : Number(value);
+  const rate = value === undefined || value === '' ? 500 : Number(value);
   if (!Number.isInteger(rate) || rate < 0 || rate > 10000) throw new Error('PLATFORM_COMMISSION_BPS must be an integer from 0 to 10000.');
   return rate;
 }
@@ -27,6 +27,16 @@ export function disputeWindowOpen(completedAt, now, days) {
 
 export function payoutEligible({ status, openDisputes, pendingRefunds, payoutCents, balanceCents }) {
   return status === 'AVAILABLE' && openDisputes === 0 && pendingRefunds === 0 && payoutCents > 0 && payoutCents === balanceCents;
+}
+
+export function releaseBlockReason({ bookingStatus, completedAt, paymentStatus, verifiedAt, earningStatus, activeDisputes, pendingRefunds }) {
+  if (bookingStatus !== 'completed' || !completedAt) return 'Booking must be completed before funds can be released.';
+  if (['refunded', 'chargeback'].includes(paymentStatus)) return 'Resolve the refund or chargeback before releasing funds.';
+  if (paymentStatus !== 'completed' || !verifiedAt) return 'A verified successful payment is required.';
+  if (earningStatus !== 'PENDING') return 'Earnings are not held or have already been released.';
+  if (activeDisputes > 0) return 'Resolve the active dispute before releasing funds.';
+  if (pendingRefunds > 0) return 'Resolve the pending refund before releasing funds.';
+  return null;
 }
 
 export function refundWithinBalance(requestedCents, paymentCents, reservedCents) {

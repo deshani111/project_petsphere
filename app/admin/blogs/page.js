@@ -30,6 +30,7 @@ function Icon({ name }) {
 
 export default function AdminBlogsPage() {
   const [blogs, setBlogs] = useState([]);
+  const [draft, setDraft] = useState("");
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -117,7 +118,7 @@ export default function AdminBlogsPage() {
 
   const moderate = async (article, status) => {
     try {
-      const response = await fetch(`/api/admin/blogs/${article.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status }) });
+      const response = await fetch(`/api/admin/blogs/approvals/${article.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ decision: status === "approved" ? "approve" : "reject" }) });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.message || "Blog moderation could not be saved.");
       setBlogs((current) => current.map((item) => item.id === article.id ? payload.blog : item));
@@ -130,26 +131,21 @@ export default function AdminBlogsPage() {
     <section className={styles.page}>
       <header className={styles.header}>
         <div>
-          <span className={styles.eyebrow}>CONTENT MANAGEMENT</span>
           <h1>Blog Management</h1>
-          <p>Create, edit, and moderate community educational content</p>
         </div>
       </header>
 
       <article className={styles.tableCard}>
         <div className={styles.tableHeading}>
-          <div>
-            <h2>All articles</h2>
-            <span>
-              {filteredArticles.length}{" "}
-              {filteredArticles.length === 1 ? "record" : "records"}
-            </span>
-          </div>
-          <div className={styles.controls}>
-            <label className={styles.search} aria-label="Search articles">
-              <span aria-hidden="true"><Icon name="search" /></span>
-              <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search articles..." />
+          <form className={styles.searchGroup} role="search" onSubmit={(event) => { event.preventDefault(); setQuery(draft.trim()); }}>
+            <label className={styles.search}>
+              <span className={styles.visuallyHidden}>Search articles</span>
+              <input value={draft} onChange={(event) => { setDraft(event.target.value); if (!event.target.value) setQuery(""); }} placeholder="Search" />
             </label>
+            <button className={styles.searchButton} type="submit" aria-label="Search articles" title="Search"><Icon name="search" /></button>
+          </form>
+          <div className={styles.controls}>
+            <Link href="/admin/blogs/approval" className={styles.articleApproval}>Article approval</Link>
             <Link href="/admin/blogs/new" className={styles.newArticle}><Icon name="plus" />New Article</Link>
           </div>
         </div>

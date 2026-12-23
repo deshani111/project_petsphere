@@ -52,7 +52,11 @@ test.describe("PetSphere security regressions", () => {
     const response = await request.get("/");
     const csp = response.headers()["content-security-policy"];
     expect(csp).toContain("default-src 'self'");
-    expect(csp).toContain("'unsafe-eval'");
+    if (process.env.PETSPHERE_E2E_PRODUCTION === "1") {
+      expect(csp).not.toContain("'unsafe-eval'");
+    } else {
+      expect(csp).toContain("'unsafe-eval'");
+    }
     expect(csp).toContain("object-src 'none'");
     expect(csp).toContain("frame-ancestors 'none'");
     expect(response.headers()["x-content-type-options"]).toBe("nosniff");

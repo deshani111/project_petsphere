@@ -19,7 +19,7 @@ const fields = [
     hint: "List any allergies, dietary restrictions, or medication schedules.",
   },
   {
-    id: "emergency",
+    id: "emergency-unused",
     icon: "✱",
     title: "Emergency Contact Info",
     hint: "Who should we call if you're unreachable? Include veterinarian details.",
@@ -47,12 +47,11 @@ export default function BookingInstructionsPage() {
         </h1>
 
         <p className="mb-6 mt-2 max-w-[600px] text-[13px] leading-relaxed text-[#7c7071]">
-          Provide behavioral notes, allergies, or emergency contact
-          information to ensure the best care for your pet.
+          Provide behavioral notes, allergies, or medication information to ensure the best care for your pet.
         </p>
 
         <div className="grid gap-4">
-          {fields.map((field) => (
+          {fields.filter((field) => field.id !== "emergency-unused").map((field) => (
             <label
               key={field.id}
               className="block rounded-[10px] border border-[#ead1cf] p-4 transition focus-within:border-[#A13D3F] focus-within:ring-1 focus-within:ring-[#f5d8d5] sm:p-5"
@@ -84,13 +83,13 @@ export default function BookingInstructionsPage() {
 
         {pets.filter(p=>draft.petIds.includes(String(p.pet_id))).map(pet=><fieldset key={pet.pet_id} className="mt-4 rounded-xl border border-[#ead1cf] p-4">
           <legend className="px-1 text-sm font-semibold">{pet.pet_name}&apos;s instructions (optional)</legend>
-          {fields.map(field=><label key={field.id} className="mt-2 block text-xs">{field.title}<textarea rows={2} maxLength={2000} value={draft.petNotes[pet.pet_id]?.[field.id]??""} className="mt-1 w-full rounded-lg border border-[#ead1cf] p-2 text-sm" onChange={event=>setDraft({petNotes:{...draft.petNotes,[pet.pet_id]:{...draft.petNotes[pet.pet_id],[field.id]:event.target.value}}})}/></label>)}
+          {fields.filter(field => field.id !== "emergency-unused").map(field=><label key={field.id} className="mt-2 block text-xs">{field.title}<textarea rows={2} maxLength={2000} value={draft.petNotes[pet.pet_id]?.[field.id]??""} className="mt-1 w-full rounded-lg border border-[#ead1cf] p-2 text-sm" onChange={event=>setDraft({petNotes:{...draft.petNotes,[pet.pet_id]:{...draft.petNotes[pet.pet_id],[field.id]:event.target.value}}})}/></label>)}
         </fieldset>)}
 
         <div className="mt-7 flex flex-wrap items-center justify-between gap-4">
           <Link
             href="/owner/bookings"
-            className="text-[13px] text-[#A13D3F] transition hover:underline"
+            className="rounded-[7px] border border-[#DCC0BF] px-4 py-2.5 text-[13px] font-semibold text-[#A13D3F] transition hover:bg-[#fff4f2]"
           >
             Cancel
           </Link>

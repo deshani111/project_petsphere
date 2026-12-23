@@ -1144,3 +1144,22 @@
   .heroSecondary:hover,
   .quickCard:hover { transform: none; }
 }
+
+.acceptButton, .viewAll, .more {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid #ad3f42;
+  border-radius: 14px;
+  background: #ad3f42;
+  color: #fff;
+  box-shadow: 0 3px 8px rgba(173,63,66,.16);
+  transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease, transform 140ms ease;
+}
+.acceptButton:hover, .viewAll:hover, .more:hover { transform: translateY(-1px); border-color: #96383b; background: #96383b; color: #fff; box-shadow: 0 5px 12px rgba(173,63,66,.2); }
+.declineButton { min-height: 44px; padding-inline: 16px; border: 1px solid #ead4d1; border-radius: 14px; background: #fff8f7; color: #5d4b4a; box-shadow: 0 4px 10px rgba(100,55,52,.06); }
+.declineButton:hover { border-color: #d9b7b4; background: #fff1ef; color: #883638; }
+
+.statBody strong,
+.earning strong {
+  font-family: var(--ps-font-display);
+}

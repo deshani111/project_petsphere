@@ -1,4 +1,16 @@
 import { prisma } from "../../lib/prisma";
+import { revalidateTag, unstable_cache } from "next/cache";
+
+const PUBLIC_BLOG_TAG = "petsphere-public-approved-blogs";
+const getCachedPublicBlogPosts = unstable_cache(
+  async () => listAdminBlogPosts({ status: "approved" }),
+  ["petsphere-public-approved-blogs-v1"],
+  { tags: [PUBLIC_BLOG_TAG], revalidate: 60 },
+);
+
+function invalidatePublicBlogPosts() {
+  revalidateTag(PUBLIC_BLOG_TAG, { expire: 0 });
+}
 
 const DEFAULT_IMAGES = [
   "/blog-training.webp",
@@ -218,8 +230,7 @@ function normalizeBlogInput(body = {}) {
 }
 
 export async function listPublicBlogPosts() {
-  const posts = await listAdminBlogPosts({ status: "approved" });
-  return posts;
+  return getCachedPublicBlogPosts();
 }
 
 export async function listAuthorBlogPosts(authorUserId) {
@@ -256,10 +267,44 @@ export async function getAdminBlogPostById(blogId) {
   return post ? mapBlogPost(post) : null;
 }
 
+export async function listPendingAdminBlogPosts() {
+  return listAdminBlogPosts({ status: "pending" });
+}
+
+export async function decidePendingAdminBlogPost(blogId, decision) {
+  if (decision !== "approve" && decision !== "reject") {
+    throw new Error("Choose approve or reject.");
+  }
+
+  const post = await findBlogPostOrNull(blogId);
+  if (!post) return { outcome: "not_found" };
+  if (mapBlogPost(post).status !== "pending") return { outcome: "conflict" };
+
+  // Compare the original metadata when writing so two reviewers cannot both decide.
+  const metadata = {
+    ...parseMetadata(post.medical_notes),
+    status: decision === "approve" ? "approved" : "rejected",
+  };
+  const updated = await prisma.blog_post.updateMany({
+    where: { blog_id: blogId, medical_notes: post.medical_notes },
+    data: { medical_notes: JSON.stringify(metadata) },
+  });
+  if (updated.count !== 1) return { outcome: "conflict" };
+  invalidatePublicBlogPosts();
+
+  return { outcome: "updated", blog: await getAdminBlogPostById(blogId) };
+}
+
 export async function listAdminBlogPosts({ search = "", status = "all", category = "all" } = {}) {
   const posts = await prisma.blog_post.findMany({
     orderBy: { created_date: "desc" },
-    include: {
+    select: {
+      blog_id: true,
+      author_user_id: true,
+      title: true,
+      content: true,
+      medical_notes: true,
+      created_date: true,
       users: {
         select: {
           user_id: true,
@@ -328,6 +373,8 @@ export async function createAdminBlogPost({ authorUserId, ...body }) {
     },
   });
 
+  if (metadata.status === "approved") invalidatePublicBlogPosts();
+
   return mapBlogPost(createdPost);
 }
 
@@ -374,6 +421,8 @@ export async function updateAdminBlogPost(blogId, body) {
     },
   });
 
+  if (mapBlogPost(existingPost).status === "approved" || metadata.status === "approved") invalidatePublicBlogPosts();
+
   return mapBlogPost(updatedPost);
 }
 
@@ -387,6 +436,8 @@ export async function deleteAdminBlogPost(blogId) {
   await prisma.blog_post.delete({
     where: { blog_id: blogId },
   });
+
+  if (mapBlogPost(existingPost).status === "approved") invalidatePublicBlogPosts();
 
   return true;
 }

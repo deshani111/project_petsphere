@@ -1,27 +1,24 @@
 "use client";
-import { CalendarDays, PawPrint } from "lucide-react";
+import { CalendarDays, PawPrint, Clock3 } from "lucide-react";
 import type { ApiBooking } from "../../lib/booking-api";
 import { bookingDate,bookingMoney,bookingNotes,bookingTime } from "../../lib/booking-display";
 export function BookingBreakdown({booking}:{booking:Pick<ApiBooking,"services"|"pets"|"notes"|"rejectionReason"|"decidedAt"|"cancellationReason">}){
  const shared=bookingNotes(booking.notes);
- return <section className="mb-5 rounded-[14px] border border-[#efdcda] bg-white p-4 text-sm">
-   <h2 className="font-semibold">Requested care</h2>
-   {booking.rejectionReason&&<p className="mt-2 text-[#a13d3f]">Rejection reason: {booking.rejectionReason}</p>}
-   {booking.cancellationReason&&<p className="mt-2 text-[#a13d3f]">Cancellation reason: {booking.cancellationReason}</p>}
-   <div className="mt-3 grid gap-3 sm:grid-cols-2">
-    {booking.services.map(line=>{const perDay=line.unit==="day",range=["day","night"].includes(line.unit);return <div key={line.id} className="rounded-lg bg-[#fff8f7] p-3">
-      <b className="flex items-center gap-2"><PawPrint size={14}/>{line.name}</b>
-      <p>Pricing type: {perDay?"Per Day":line.unit==="night"?"Per Night":line.unit==="session"?"Per Session":`Per ${line.unit}`}</p>
-      <p>{range?`Total duration: ${line.quantity} ${perDay?"billable ":""}${line.quantity===1?(perDay?"day":line.unit):(perDay?"days":`${line.unit}s`)}`:`Quantity: ${line.quantity} ${line.unit}${line.quantity===1?"":"s"}`} · {line.basis==="pet"?"per pet × "+line.petMultiplier:"per booking"}</p>
-      <p>{perDay?"Daily rate":line.unit==="session"?"Session rate":`Rate per ${line.unit}`}: {bookingMoney(line.price)}{line.basis==="pet"?" / pet":""}</p>
-      <p className="flex items-start gap-1.5"><CalendarDays size={13} className="mt-1 shrink-0"/><span>{range?`Start date: ${bookingDate(line.startsAt)} · End date: ${bookingDate(line.endsAt)}`:`Selected session: ${bookingTime(line.startsAt)}`} <small className="block">Sri Lanka time</small></span></p>
-      <p className="mt-1 font-semibold">{bookingMoney(line.total)}</p>
-    </div>;})}
+ return <section className="mb-5 rounded-2xl border border-[#eadfdb] bg-white p-5 text-sm shadow-[0_3px_14px_rgba(55,34,27,.04)] sm:p-6">
+   <header className="mb-5 flex items-start justify-between gap-4"><div><p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#a13d3f]">Booking details</p><h2 className="mt-1 text-lg font-semibold tracking-[-.02em] text-[#30292b]">Requested care</h2></div><span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#fae9e5] text-[#a13d3f]"><PawPrint size={19}/></span></header>
+   {booking.rejectionReason&&<p className="mb-3 rounded-lg bg-[#fff3f1] p-3 text-[#a13d3f]">Rejection reason: {booking.rejectionReason}</p>}
+   {booking.cancellationReason&&<p className="mb-3 rounded-lg bg-[#fff3f1] p-3 text-[#a13d3f]">Cancellation reason: {booking.cancellationReason}</p>}
+   <div className="grid gap-3 sm:grid-cols-2">
+    {booking.services.map(line=>{const perDay=line.unit==="day",range=["day","night"].includes(line.unit);return <article key={line.id} className="rounded-xl border border-[#eee4e0] bg-[#fdfaf9] p-4">
+      <div className="flex items-start justify-between gap-3"><div><h3 className="font-semibold text-[#30292b]">{line.name}</h3><p className="mt-1 text-xs text-[#8a777b]">{perDay?"Per day":line.unit==="night"?"Per night":line.unit==="session"?"Per session":`Per ${line.unit}`} <span aria-hidden="true">·</span> {line.basis==="pet"?`Per pet × ${line.petMultiplier}`:"Per booking"}</p></div><PawPrint size={16} className="mt-1 shrink-0 text-[#a13d3f]"/></div>
+      <div className="mt-4 grid gap-3 border-t border-[#eee4e0] pt-3 sm:grid-cols-2"><div><span className="block text-[10px] font-semibold uppercase tracking-wider text-[#9a8589]">Duration / quantity</span><strong className="mt-1 block text-xs text-[#514449]">{range?`${line.quantity} ${perDay?"billable ":""}${line.quantity===1?(perDay?"day":line.unit):(perDay?"days":`${line.unit}s`)}`:`${line.quantity} ${line.unit}${line.quantity===1?"":"s"}`}</strong></div><div><span className="block text-[10px] font-semibold uppercase tracking-wider text-[#9a8589]">{perDay?"Daily rate":line.unit==="session"?"Session rate":`Rate per ${line.unit}`}</span><strong className="mt-1 block text-xs text-[#514449]">{bookingMoney(line.price)}{line.basis==="pet"?" / pet":""}</strong></div></div>
+      <div className="mt-3 flex items-start gap-2 rounded-lg bg-white p-3 text-xs text-[#6f5e63]"><CalendarDays size={14} className="mt-0.5 shrink-0 text-[#a13d3f]"/><span>{range?`${bookingDate(line.startsAt)} – ${bookingDate(line.endsAt)}`:bookingTime(line.startsAt)}<small className="mt-1 block text-[10px] text-[#a18d91]">Sri Lanka time</small></span></div>
+      <div className="mt-4 flex items-center justify-between border-t border-[#eee4e0] pt-3"><span className="text-xs text-[#8a777b]">Service total</span><strong className="text-sm font-bold text-[#a13d3f]">{bookingMoney(line.total)}</strong></div>
+    </article>;})}
    </div>
-   {!booking.services.length&&<p className="mt-3 text-xs text-[#88767a]">Service price and schedule snapshots are not available for this older booking.</p>}
-   <h3 className="mt-5 font-semibold">Care instructions</h3>
-   {shared.length?<dl className="mt-2 space-y-3">{shared.map(note=><div key={note.label}><dt className="text-xs font-medium text-[#59484d]">{note.label}</dt><dd className="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-[#88767a]">{note.text}</dd></div>)}</dl>:<p className="mt-2 text-xs text-[#88767a]">No shared care instructions provided.</p>}
-   {booking.pets.map(pet=>{const notes=bookingNotes(pet.instructions);return <div key={pet.id} className="mt-4 border-t border-[#f0e3df] pt-3"><b>{pet.name}’s care notes</b>{notes.length?<dl className="mt-2 space-y-2">{notes.map(note=><div key={note.label}><dt className="text-xs font-medium">{note.label}</dt><dd className="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-[#88767a]">{note.text}</dd></div>)}</dl>:<p className="mt-1 text-xs text-[#88767a]">No additional instructions provided.</p>}</div>;})}
-   {booking.decidedAt&&<p className="mt-4 text-xs">Decision recorded {bookingTime(booking.decidedAt)} · Sri Lanka time</p>}
+   {!booking.services.length&&<p className="rounded-xl bg-[#fdfaf9] p-4 text-xs text-[#88767a]">Service price and schedule details are unavailable for this booking.</p>}
+   <div className="mt-5 grid gap-4 border-t border-[#eee4e0] pt-5 md:grid-cols-2"><section><h3 className="font-semibold text-[#30292b]">Care instructions</h3>{shared.length?<dl className="mt-3 space-y-3">{shared.map(note=><div key={note.label}><dt className="text-xs font-medium text-[#59484d]">{note.label}</dt><dd className="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-[#88767a]">{note.text}</dd></div>)}</dl>:<p className="mt-2 text-xs text-[#88767a]">No shared care instructions provided.</p>}</section>
+   <section className="space-y-3">{booking.pets.map(pet=>{const notes=bookingNotes(pet.instructions);return <div key={pet.id}><h3 className="font-semibold text-[#30292b]">{pet.name}’s care notes</h3>{notes.length?<dl className="mt-2 space-y-2">{notes.map(note=><div key={note.label}><dt className="text-xs font-medium">{note.label}</dt><dd className="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-[#88767a]">{note.text}</dd></div>)}</dl>:<p className="mt-2 text-xs text-[#88767a]">No additional instructions provided.</p>}</div>;})}</section></div>
+   {booking.decidedAt&&<p className="mt-5 flex items-center gap-2 border-t border-[#eee4e0] pt-4 text-[11px] text-[#8d7b7d]"><Clock3 size={13}/> Decision recorded {bookingTime(booking.decidedAt)} · Sri Lanka time</p>}
  </section>;
 }

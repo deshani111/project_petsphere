@@ -35,6 +35,13 @@ export function verificationStorageDir() {
   return path.join(process.cwd(), "storage", "identity-verification");
 }
 
+export async function deleteSitterVerificationFiles(sitterId) {
+  const directory = verificationStorageDir();
+  const prefixes = VERIFICATION_DOCUMENT_TYPES.map((type) => `sitter_${sitterId}_${type}.`);
+  const files = await readdir(directory).catch(() => []);
+  await Promise.all(files.filter((name) => prefixes.some((prefix) => name.startsWith(prefix))).map((name) => rm(path.join(directory, name), { force: true })));
+}
+
 function verificationFilePrefix(sitterId, type) {
   return `sitter_${sitterId}_${type}.`;
 }

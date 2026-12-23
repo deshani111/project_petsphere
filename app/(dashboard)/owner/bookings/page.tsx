@@ -1,7 +1,4 @@
-import Link from "next/link";
 import { BookingRefresh } from "../../../../components/bookings/booking-refresh";
-import { DashboardHeader } from "../../../../components/owner-dashboard/dashboard-header";
-import { OwnerSidebar } from "../../../../components/owner-dashboard/owner-sidebar";
 import { prisma } from "../../../../lib/prisma";
 import { getCurrentSession } from "../../../../lib/session";
 import { BookingTable } from "./booking-table";
@@ -36,12 +33,14 @@ export default async function OwnerBookingsPage() {
                   start_date: true,
                   end_date: true,
                   total_amount: true,
+                  payment: { select: { amount: true, status: true } },
                   booking_pets: { select: { pet: { select: { pet_name: true } } } },
                   booking_services: { select: { service_name: true, pricing_unit: true, unit_price: true, quantity: true } },
                   pet: { select: { pet_name: true } },
                   service_type: { select: { name: true } },
                   pet_sitter: {
                     select: {
+                      profile_image: true,
                       users: { select: { first_name: true, last_name: true } },
                     },
                   },
@@ -53,10 +52,10 @@ export default async function OwnerBookingsPage() {
       })
     : null;
 
-  const userName = user ? `${user.first_name} ${user.last_name}` : "Pet Owner";
   const bookings = user?.pet_owner?.booking ?? [];
   const bookingRows = bookings.map((booking) => ({
     id: booking.booking_id.toString(),
+    sitterPhoto: booking.pet_sitter?.profile_image ?? null,
     sitter: booking.pet_sitter
       ? `${booking.pet_sitter.users.first_name} ${booking.pet_sitter.users.last_name}`
       : "Awaiting sitter",
@@ -72,39 +71,17 @@ export default async function OwnerBookingsPage() {
       const rate = `Rs. ${Number(line.unit_price).toLocaleString("en-LK", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} / ${unit}`;
       return `${quantity} · ${rate}`;
     }),
-    dates: `${formatDate(booking.start_date)}${booking.end_date ? ` – ${formatDate(booking.end_date)}` : ""}`,
+    dates: `${formatDate(booking.start_date)}${booking.end_date && formatDate(booking.end_date)!==formatDate(booking.start_date) ? ` – ${formatDate(booking.end_date)}` : ""}`,
     status: booking.status,
+    paymentStatus: (() => {
+      const paid = booking.payment.filter((payment) => ["paid", "completed"].includes(payment.status)).reduce((sum, payment) => sum + Number(payment.amount), 0);
+      const total = Number(booking.total_amount ?? 0);
+      return total > 0 && paid >= total ? "paid" : paid > 0 ? "partially_paid" : "unpaid";
+    })(),
     amount: booking.total_amount
       ? `Rs. ${Number(booking.total_amount).toLocaleString("en-LK", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
       : "Not available",
   }));
 
-  return (
-    <>
-      <BookingRefresh />
-      <div className="flex min-h-screen bg-[#fff8f7]">
-        <OwnerSidebar />
-        <div className="min-w-0 flex-1">
-          <DashboardHeader userName={userName} />
-          <main className="mx-auto max-w-6xl px-5 py-9">
-            <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-              <div>
-                <p className="text-xs font-bold uppercase tracking-widest text-[#ab3d42]">Owner dashboard</p>
-                <h1 className="mt-2 text-3xl font-bold text-[#30272a]">My Bookings</h1>
-              </div>
-              <div className="flex flex-wrap gap-3">
-                <Link href="/owner/payments" className="rounded-lg border border-[#ab3d42] bg-white px-5 py-3 text-sm font-semibold text-[#ab3d42] transition hover:bg-[#fff4f2]">
-                  Payment History
-                </Link>
-                <Link href="/owner/bookings/new" className="rounded-lg bg-[#ab3d42] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#92343a]">
-                  New booking
-                </Link>
-              </div>
-            </div>
-            <BookingTable bookings={bookingRows} />
-          </main>
-        </div>
-      </div>
-    </>
-  );
+  return <><BookingRefresh /><BookingTable bookings={bookingRows} /></>;
 }

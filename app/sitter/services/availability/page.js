@@ -18,8 +18,8 @@ import {
   Plus,
   Scissors,
   Trash2,
-  X,
 } from "lucide-react";
+import { ModalDialog } from "../../../../components/shared/modal-dialog";
 import styles from "./availability.module.css";
 
 const WEEK_DAYS = [
@@ -93,26 +93,39 @@ export default function ManageAvailabilityPage() {
   );
   const isBoarding = Boolean(selectedService && /boarding/i.test(selectedService.name));
 
+  const [saved, setSaved] = useState({});
+  const current = { schedule, overrides: overrides[selectedServiceId] || [], boardingCapacity };
+  const dirty = Boolean(selectedServiceId && JSON.stringify(current) !== JSON.stringify(saved[selectedServiceId]));
+
+  function selectService(id, settings) {
+    setSelectedServiceId(id);
+    setSchedule(settings.schedule);
+    setBoardingCapacity(settings.boardingCapacity);
+    setOverrides({ [id]: settings.overrides });
+    setError("");
+    setScheduleError("");
+    setMessage("");
+  }
+
   async function loadAvailability() {
     setLoading(true);
     setError("");
-    setMessage("");
     try {
       const response = await fetch("/api/sitter/availability", { cache: "no-store" });
       const data = await responseData(response, "Unable to load availability.");
-      const activeServices = data.services || [];
-      setServices(activeServices);
-      setOverrides(data.overrides || {});
-      setConfirmedBookings(data.confirmedBookings || []);
-      setBoardingCapacity(data.boardingCapacity?.[activeServices[0]?.id] || 2);
-
-      if (activeServices.length) {
-        setSelectedServiceId((current) =>
-          activeServices.some((service) => service.id === current)
-            ? current
-            : activeServices[0].id,
-        );
+      const settings = {};
+      for (const { id } of data.services) {
+        settings[id] = {
+          schedule: data.schedules[id],
+          overrides: data.overrides[id] || [],
+          boardingCapacity: data.boardingCapacity[id] || 2,
+        };
       }
+      setServices(data.services);
+      setSaved(settings);
+      setConfirmedBookings(data.confirmedBookings || []);
+      const first = data.services[0]?.id;
+      if (first) selectService(first, settings[first]);
     } catch (reason) {
       setError(reason.message || "Unable to load availability.");
     } finally {
@@ -125,22 +138,11 @@ export default function ManageAvailabilityPage() {
     return () => window.clearTimeout(timer);
   }, []);
 
-  useEffect(() => {
-    if (!selectedServiceId) return;
-    const loadFromResponse = async () => {
-      try {
-        const response = await fetch("/api/sitter/availability", { cache: "no-store" });
-        const data = await responseData(response, "Unable to load availability.");
-        setSchedule(data.schedules?.[selectedServiceId] || defaultSchedule());
-        setOverrides(data.overrides || {});
-        setConfirmedBookings(data.confirmedBookings || []);
-        setBoardingCapacity(data.boardingCapacity?.[selectedServiceId] || 2);
-      } catch (reason) {
-        setError(reason.message || "Unable to load availability.");
-      }
-    };
-    loadFromResponse();
-  }, [selectedServiceId]);
+  function switchService(id) {
+    if (id === selectedServiceId) return;
+    if (dirty && !window.confirm("Discard unsaved changes to " + selectedService.name + "?")) return;
+    selectService(id, saved[id]);
+  }
 
   function updateDay(weekday, updates) {
     setSchedule((current) =>
@@ -238,6 +240,7 @@ export default function ManageAvailabilityPage() {
         }),
       });
       const data = await responseData(response, "Unable to save availability.");
+      setSaved(previous => ({ ...previous, [selectedServiceId]: current }));
       setMessage(data.message || "Availability saved successfully.");
     } catch (reason) {
       setError(reason.message || "Unable to save availability.");
@@ -251,6 +254,7 @@ export default function ManageAvailabilityPage() {
     const existing = (overrides[selectedServiceId] || []).find((item) => item.date === key);
     const weekday = date.getDay();
     const regular = schedule.find((day) => day.weekday === weekday);
+    setScheduleError('');
     setDateModal(key);
     setDateStatus(existing ? (existing.isAvailable ? "available" : "unavailable") : "regular");
     setDateSlots(
@@ -342,197 +346,36 @@ export default function ManageAvailabilityPage() {
 
   return (
     <div className={styles.page}>
-      <main className={styles.content}>
-        <header className={styles.pageHeader}>
-          <div className={styles.headingRow}>
-            <Link href="/sitter/services" className={styles.backButton} aria-label="Back to My Services">
-              <ArrowLeft size={18} />
-            </Link>
-            <div>
-              <p className={styles.eyebrow}>Schedule settings</p>
-              <h1>Manage Availability</h1>
-              <p>Manage your working hours and available dates for each service.</p>
-            </div>
-          </div>
+      <div className={styles.content}>
+        <header className={styles.heading}>
+          <Link href="/sitter/services" aria-label="Back to My Services"><ArrowLeft size={19} /></Link>
+          <h1>Manage availability</h1>
         </header>
 
-        {error && (
-          <div className={styles.alertError} role="alert">
-            <span><AlertCircle size={16} />{error}</span>
-            <button type="button" onClick={loadAvailability}>Try again</button>
-          </div>
-        )}
-        {message && (
-          <div className={styles.alertSuccess} role="status">
-            <Check size={16} />
-            {message}
-          </div>
-        )}
-
-        {loading ? (
-          <div className={styles.loadingState} aria-label="Loading availability">
-            <LoaderCircle size={20} className={styles.spinner} />
-            Loading availability…
-          </div>
-        ) : services.length === 0 ? (
-          <div className={styles.emptyState}>
-            <PawPrint size={28} />
-            <h2>No active services</h2>
-            <p>Activate a service and set its price in My Services before managing availability.</p>
-            <Link href="/sitter/services">Go to My Services</Link>
-          </div>
-        ) : (
-          <>
-            <section className={styles.serviceSection} aria-label="Active services">
-              <div className={styles.sectionHeading}>
-                <div>
-                  <p className={styles.sectionEyebrow}>Selected service</p>
-                  <h2>Active Services</h2>
-                </div>
-              </div>
-              <div className={styles.serviceGrid}>
-                {services.map((service) => {
-                  const Icon = serviceIcons[service.name] || PawPrint;
-                  const active = service.id === selectedServiceId;
-                  return (
-                    <button
-                      type="button"
-                      key={service.id}
-                      className={`${styles.serviceCard} ${active ? styles.serviceActive : ""}`}
-                      onClick={() => setSelectedServiceId(service.id)}
-                    >
-                      <span className={styles.serviceIcon}><Icon size={20} /></span>
-                      <span className={styles.serviceDetails}>
-                        <strong>{service.name}</strong>
-                        <small>LKR {Number(service.price).toLocaleString("en-LK")} / session</small>
-                      </span>
-                      {active && <Check size={16} className={styles.serviceCheck} />}
-                    </button>
-                  );
-                })}
-              </div>
+        {loading ? <div className={styles.empty} role="status"><LoaderCircle className={styles.spinner} />Loading availability…</div>
+          : !services.length ? (
+            <section className={styles.empty}>
+              {error ? <><AlertCircle /><p role="alert">{error}</p><button onClick={loadAvailability}>Try again</button></>
+                : <><PawPrint /><h2>No active services</h2><Link href="/sitter/services">Set up a service</Link></>}
             </section>
+          ) : <>
+            <div className={styles.serviceGrid} role="group" aria-label="Select a service">
+              {services.map(service => {
+                const Icon = serviceIcons[service.name] || PawPrint;
+                const active = service.id === selectedServiceId;
+                return <button type="button" key={service.id} aria-pressed={active} disabled={saving}
+                  onClick={() => switchService(service.id)}>
+                  <i><Icon size={18} /></i>
+                  <span>{service.name}<small>Rs. {Number(service.price).toLocaleString("en-LK")} / {service.unit}</small></span>
+                  {active && <Check size={16} />}
+                </button>;
+              })}
+            </div>
 
-            <section className={styles.panel}>
-              <div className={styles.panelHeader}>
-                <div>
-                  <p className={styles.sectionEyebrow}>Weekly schedule</p>
-                  <h2>Weekly Availability</h2>
-                  <p>Set the working hours for {selectedService?.name}.</p>
-                </div>
-                {isBoarding && (
-                  <div className={styles.capacityControl}>
-                    <label htmlFor="boarding-capacity">Maximum boarding capacity</label>
-                    <div>
-                      <button type="button" onClick={() => setBoardingCapacity((value) => Math.max(1, value - 1))}>−</button>
-                      <input
-                        id="boarding-capacity"
-                        type="number"
-                        min="1"
-                        max="100"
-                        value={boardingCapacity}
-                        onChange={(event) => setBoardingCapacity(Math.max(1, Math.min(100, Number(event.target.value) || 1)))}
-                      />
-                      <button type="button" onClick={() => setBoardingCapacity((value) => Math.min(100, value + 1))}>+</button>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {isBoarding ? (
-                <div className={styles.boardingNotice}>
-                  <Home size={16} />
-                  Boarding uses check-in and check-out dates. Hourly time slots are not required.
-                </div>
-              ) : null}
-
-              <div className={styles.scheduleList}>
-                {WEEK_DAYS.map((day) => {
-                  const value = schedule.find((item) => item.weekday === day.weekday) || {
-                    weekday: day.weekday,
-                    isAvailable: false,
-                    slots: [{ startTime: "09:00", endTime: "17:00" }],
-                  };
-                  return (
-                    <div
-                      key={day.weekday}
-                      className={`${styles.dayRow} ${value.isAvailable ? styles.dayAvailable : styles.dayUnavailable}`}
-                    >
-                      <div className={styles.dayIdentity}>
-                        <strong>{day.name}</strong>
-                        <span>{value.isAvailable ? "Available" : "Unavailable"}</span>
-                      </div>
-                      <label className={styles.switch}>
-                        <input
-                          type="checkbox"
-                          checked={value.isAvailable}
-                          onChange={(event) => updateDay(day.weekday, { isAvailable: event.target.checked })}
-                        />
-                        <span />
-                      </label>
-                      {value.isAvailable && !isBoarding ? (
-                        <div className={styles.slots}>
-                          {value.slots.map((slot, index) => (
-                            <div className={styles.slotRow} key={`${day.weekday}-${index}`}>
-                              <Clock3 size={15} />
-                              <input
-                                type="time"
-                                value={slot.startTime}
-                                onChange={(event) => updateSlot(day.weekday, index, "startTime", event.target.value)}
-                                aria-label={`${day.name} start time ${index + 1}`}
-                              />
-                              <span>to</span>
-                              <input
-                                type="time"
-                                value={slot.endTime}
-                                onChange={(event) => updateSlot(day.weekday, index, "endTime", event.target.value)}
-                                aria-label={`${day.name} end time ${index + 1}`}
-                              />
-                              <button
-                                type="button"
-                                className={styles.removeSlot}
-                                onClick={() => removeSlot(day.weekday, index)}
-                                disabled={value.slots.length === 1}
-                                aria-label={`Remove ${day.name} time slot ${index + 1}`}
-                              >
-                                <Trash2 size={15} />
-                              </button>
-                            </div>
-                          ))}
-                          <button type="button" className={styles.addSlot} onClick={() => addSlot(day.weekday)}>
-                            <Plus size={14} /> Add time slot
-                          </button>
-                        </div>
-                      ) : (
-                        <p className={styles.dayClosed}>No working hours</p>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-
-              {scheduleError && <p className={styles.scheduleError}>{scheduleError}</p>}
-              <div className={styles.saveRow}>
-                <button type="button" className={styles.saveButton} onClick={saveAvailability} disabled={saving}>
-                  {saving ? <LoaderCircle size={16} className={styles.spinner} /> : <CalendarDays size={16} />}
-                  {saving ? "Saving..." : "Save Weekly Schedule"}
-                </button>
-              </div>
-            </section>
-
-            <section className={styles.panel}>
-              <div className={styles.panelHeader}>
-                <div>
-                  <p className={styles.sectionEyebrow}>Date overrides</p>
-                  <h2>Availability Calendar</h2>
-                  <p>Select a date to block it or set custom hours.</p>
-                </div>
-                <div className={styles.calendarLegend} aria-label="Calendar legend">
-                  <span><i className={styles.legendRegular} />Regular</span>
-                  <span><i className={styles.legendAvailable} />Available</span>
-                  <span><i className={styles.legendUnavailable} />Unavailable</span>
-                </div>
-              </div>
+            <fieldset disabled={saving} className={styles.columns}>
+              <section className={styles.panel}>
+                <h2><CalendarDays size={19} />Availability calendar</h2>
+                <p>Select a date to change availability for {selectedService?.name}.</p>
               <div className={styles.calendarToolbar}>
                 <button type="button" onClick={() => setMonth((current) => new Date(current.getFullYear(), current.getMonth() - 1, 1))} aria-label="Previous month">
                   <ChevronLeft size={18} />
@@ -558,46 +401,144 @@ export default function ManageAvailabilityPage() {
                     : regular
                       ? styles.dateRegular
                       : styles.dateUnavailable;
-                  const bookings = isBoarding ? bookingCountFor(date) : 0;
+                  const bookings = bookingCountFor(date);
                   return (
                     <button
                       type="button"
                       key={key}
+                      aria-current={key === todayKey ? "date" : undefined}
+                      data-custom={Boolean(existing)}
                       className={`${styles.dateButton} ${outside ? styles.dateOutside : ""} ${statusClass} ${key === todayKey ? styles.dateToday : ""}`}
                       onClick={() => openDateModal(date)}
-                      aria-label={`${date.toLocaleDateString("en-LK", { dateStyle: "full" })}${existing ? (existing.isAvailable ? ", available override" : ", unavailable") : regular ? ", regularly available" : ", unavailable"}`}
+                      aria-label={`${date.toLocaleDateString("en-LK", { dateStyle: "full" })}${existing ? (existing.isAvailable ? ", available override" : ", unavailable") : regular ? ", regularly available" : ", unavailable"}${bookings ? ", " + bookings + " booked" : ""}`}
                     >
                       <span>{date.getDate()}</span>
-                      {bookings > 0 && <small>{bookings} booked</small>}
+                      {bookings > 0 && <small>{bookings}</small>}
                     </button>
                   );
                 })}
               </div>
-            </section>
-          </>
-        )}
-      </main>
+                <div className={styles.legend}>
+                  <span><i />Available</span><span><i />Unavailable</span><span><i />Custom date</span>
+                </div>
+                {confirmedBookings.some(b => b.serviceId === selectedServiceId) && <p>Number badges show existing bookings.</p>}
+              </section>
 
-      {dateModal && (
-        <div
-          className={styles.modalBackdrop}
-          role="presentation"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) setDateModal(null);
-          }}
-        >
-          <section className={styles.modal} role="dialog" aria-modal="true" aria-labelledby="date-modal-title">
-            <button type="button" className={styles.modalClose} onClick={() => setDateModal(null)} aria-label="Close date settings">
-              <X size={18} />
-            </button>
-            <p className={styles.modalEyebrow}>Date settings</p>
-            <h2 id="date-modal-title">
-              {new Date(`${dateModal}T00:00:00`).toLocaleDateString("en-LK", { weekday: "long", month: "long", day: "numeric", year: "numeric" })}
-            </h2>
+              <section className={styles.panel}>
+                <h2><Clock3 size={19} />Weekly schedule</h2>
+                <p>{isBoarding ? "Choose your regular boarding days." : "Set your usual hours in Sri Lanka time."}</p>
+                {isBoarding && (
+                  <div className={styles.capacityControl}>
+                    <label htmlFor="boarding-capacity">Maximum boarding capacity</label>
+                    <div>
+                      <button type="button" onClick={() => setBoardingCapacity((value) => Math.max(1, value - 1))}>−</button>
+                      <input
+                        id="boarding-capacity"
+                        type="number"
+                        min="1"
+                        max="100"
+                        value={boardingCapacity}
+                        onChange={(event) => setBoardingCapacity(Math.max(1, Math.min(100, Number(event.target.value) || 1)))}
+                      />
+                      <button type="button" onClick={() => setBoardingCapacity((value) => Math.min(100, value + 1))}>+</button>
+                    </div>
+                  </div>
+                )}
+
+              {isBoarding ? (
+                <div className={styles.boardingNotice}>
+                  <Home size={16} />
+                  Boarding uses check-in and check-out dates. Hourly time slots are not required.
+                </div>
+              ) : null}
+
+              <div className={styles.scheduleList}>
+                {WEEK_DAYS.map((day) => {
+                  const value = schedule.find((item) => item.weekday === day.weekday) || {
+                    weekday: day.weekday,
+                    isAvailable: false,
+                    slots: [{ startTime: "09:00", endTime: "17:00" }],
+                  };
+                  return (
+                    <div
+                      key={day.weekday}
+                      className={styles.dayRow}
+                    >
+                      <div className={styles.dayIdentity}>
+                        <strong>{day.name}</strong>
+                        <span>{value.isAvailable ? "Available" : "Unavailable"}</span>
+                      </div>
+                      <label className={styles.switch}>
+                        <input
+                          type="checkbox" aria-label={`${day.name} available`}
+                          checked={value.isAvailable}
+                          onChange={(event) => updateDay(day.weekday, { isAvailable: event.target.checked })}
+                        />
+                        <span />
+                      </label>
+                      {value.isAvailable && !isBoarding ? (
+                        <div className={styles.slots}>
+                          {value.slots.map((slot, index) => (
+                            <div className={styles.slotRow} key={`${day.weekday}-${index}`}>
+
+                              <input
+                                type="time"
+                                value={slot.startTime}
+                                onChange={(event) => updateSlot(day.weekday, index, "startTime", event.target.value)}
+                                aria-label={`${day.name} start time ${index + 1}`}
+                              />
+                              <span>to</span>
+                              <input
+                                type="time"
+                                value={slot.endTime}
+                                onChange={(event) => updateSlot(day.weekday, index, "endTime", event.target.value)}
+                                aria-label={`${day.name} end time ${index + 1}`}
+                              />
+                              <button
+                                type="button"
+                                
+                                onClick={() => removeSlot(day.weekday, index)}
+                                disabled={value.slots.length === 1}
+                                aria-label={`Remove ${day.name} time slot ${index + 1}`}
+                              >
+                                <Trash2 size={15} />
+                              </button>
+                            </div>
+                          ))}
+                          <button type="button" className={styles.addSlot} aria-label={`Add ${day.name} time slot`} onClick={() => addSlot(day.weekday)}>
+                            <Plus size={14} />
+                          </button>
+                        </div>
+                      ) : (
+                        <p className={styles.dayClosed}>{value.isAvailable ? "Overnight stays" : "Closed"}</p>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              </section>
+            </fieldset>
+            <div className={styles.saveRow}>
+              <div role="status">
+                {error || (!dateModal && scheduleError) || (dirty ? "Unsaved changes" : message || selectedService?.name)}
+              </div>
+              <button type="button" className={styles.saveButton} onClick={saveAvailability} disabled={saving || !dirty}>
+                {saving ? <LoaderCircle size={16} className={styles.spinner} /> : <Check size={16} />}
+                {saving ? "Saving…" : "Save availability"}
+              </button>
+            </div>
+          </>}
+      </div>
+
+      <ModalDialog open={Boolean(dateModal)} onClose={() => { setDateModal(null); setScheduleError(""); }}
+        title={dateModal ? new Date(`${dateModal}T00:00:00`).toLocaleDateString("en-LK", { dateStyle: "long" }) : ""}>
+        <div className={styles.editor}>
+          <p>{selectedService?.name} · Choose how this date should work.</p>
             <div className={styles.statusOptions}>
-              <button type="button" className={dateStatus === "regular" ? styles.statusActive : ""} onClick={() => setDateStatus("regular")}>Regular schedule</button>
-              <button type="button" className={dateStatus === "available" ? styles.statusActive : ""} onClick={() => setDateStatus("available")}>Available</button>
-              <button type="button" className={dateStatus === "unavailable" ? styles.statusActive : ""} onClick={() => setDateStatus("unavailable")}>Unavailable</button>
+              <button type="button" aria-pressed={dateStatus === "regular"} onClick={() => setDateStatus("regular")}>Regular schedule</button>
+              <button type="button" aria-pressed={dateStatus === "available"} onClick={() => setDateStatus("available")}>Available</button>
+              <button type="button" aria-pressed={dateStatus === "unavailable"} onClick={() => setDateStatus("unavailable")}>Unavailable</button>
             </div>
 
             {dateStatus === "available" && !isBoarding && (
@@ -605,10 +546,10 @@ export default function ManageAvailabilityPage() {
                 <label>Custom working hours</label>
                 {dateSlots.map((slot, index) => (
                   <div className={styles.slotRow} key={index}>
-                    <Clock3 size={15} />
-                    <input type="time" value={slot.startTime} onChange={(event) => updateDateSlot(index, "startTime", event.target.value)} />
+                    
+                    <input type="time" aria-label={`Start time ${index + 1}`} value={slot.startTime} onChange={(event) => updateDateSlot(index, "startTime", event.target.value)} />
                     <span>to</span>
-                    <input type="time" value={slot.endTime} onChange={(event) => updateDateSlot(index, "endTime", event.target.value)} />
+                    <input type="time" aria-label={`End time ${index + 1}`} value={slot.endTime} onChange={(event) => updateDateSlot(index, "endTime", event.target.value)} />
                     <button type="button" onClick={() => setDateSlots((current) => current.filter((_, slotIndex) => slotIndex !== index))} disabled={dateSlots.length === 1} aria-label="Remove custom time slot">
                       <Trash2 size={15} />
                     </button>
@@ -637,12 +578,11 @@ export default function ManageAvailabilityPage() {
 
             {scheduleError && <p className={styles.modalError}>{scheduleError}</p>}
             <div className={styles.modalActions}>
-              <button type="button" className={styles.cancelButton} onClick={() => setDateModal(null)}>Cancel</button>
-              <button type="button" className={styles.saveButton} onClick={applyDateOverride}>Apply Date Settings</button>
+              <button type="button" className={styles.cancelButton} onClick={() => { setDateModal(null); setScheduleError(""); }}>Cancel</button>
+              <button type="button" className={styles.saveButton} onClick={applyDateOverride}>Apply changes</button>
             </div>
-          </section>
         </div>
-      )}
+      </ModalDialog>
     </div>
   );
 }

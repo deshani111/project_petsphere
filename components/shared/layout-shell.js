@@ -1,12 +1,14 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 
 import { SiteFooter, SiteHeader } from "./site-chrome";
-import SitterSidebar from "../../app/sitter/Sidebar";
-import { OwnerSidebar } from "../owner-dashboard/owner-sidebar";
-import { DashboardTopbar } from "../dashboard/dashboard-topbar";
 import { ThemeProvider } from "./theme-provider";
+
+const SitterSidebar = dynamic(() => import("../../app/sitter/Sidebar"));
+const OwnerSidebar = dynamic(() => import("../owner-dashboard/owner-sidebar").then((module) => module.OwnerSidebar));
+const DashboardTopbar = dynamic(() => import("../dashboard/dashboard-topbar").then((module) => module.DashboardTopbar));
 
 function LayoutShellContent({
   children,
@@ -119,6 +121,10 @@ function LayoutShellContent({
 
   // Login, registration, and email verification pages.
   if (isAuthPage) {
+    if (pathname === "/login" || pathname === "/register") {
+      return children;
+    }
+
     return (
       <div
         className={`auth-layout${

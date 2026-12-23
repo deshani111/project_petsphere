@@ -21,6 +21,12 @@ function randomComment(index) {
 }
 
 async function seedReviews() {
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("Synthetic legacy reviews may not be seeded in production.");
+  }
+  if (process.env.ALLOW_LEGACY_REVIEW_SEED !== "true") {
+    throw new Error("Legacy review seeding is disabled. Set ALLOW_LEGACY_REVIEW_SEED=true only for an isolated legacy compatibility fixture.");
+  }
   const existingCount = await prisma.review.count();
 
   if (existingCount > 0) {

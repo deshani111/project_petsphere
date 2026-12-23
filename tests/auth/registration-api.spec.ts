@@ -1,4 +1,5 @@
 import { APIRequestContext, expect, test } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
 
 const basePayload = {
   role: 'owner',
@@ -14,8 +15,13 @@ async function postRegistration(
   request: APIRequestContext,
   payload: Record<string, unknown>
 ) {
+  const isolated = Boolean(process.env.PETSPHERE_E2E_DATABASE_URL);
+  const uniquePayload = isolated && payload.email === 'invalid-test@example.com'
+    ? { ...payload, email: `invalid-test+${randomUUID()}@example.com` }
+    : payload;
   return request.post('/api/register', {
-    data: payload,
+    data: uniquePayload,
+    ...(isolated ? { headers: { 'x-real-ip': 'unknown', 'x-forwarded-for': randomUUID() } } : {}),
   });
 }
 

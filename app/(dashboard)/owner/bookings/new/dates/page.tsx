@@ -22,6 +22,32 @@ const dateLabel = (value: string) => parseDate(value).toLocaleDateString("en-LK"
   timeZone: "Asia/Colombo",
 });
 
+function SessionCalendar({ value, today, availability, onChange }: { value: string; today: string; availability: { blocked: string[]; weekly: { weekday: number; is_available: boolean }[] }; onChange: (value: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [month, setMonth] = useState(() => { const d = parseDate(value || today); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)); });
+  const first = (month.getUTCDay() + 6) % 7;
+  const days = new Date(Date.UTC(month.getUTCFullYear(), month.getUTCMonth() + 1, 0)).getUTCDate();
+  const cells = Array.from({ length: first + days }, (_, i) => i < first ? null : new Date(Date.UTC(month.getUTCFullYear(), month.getUTCMonth(), i - first + 1)));
+  const label = value ? dateLabel(value) : "Choose a date";
+  return <div className="relative mt-2">
+    <button type="button" onClick={() => setOpen(!open)} className="flex h-12 w-full items-center justify-between rounded-xl border border-[#e3ceca] bg-[#fffafa] px-3 text-left text-[14px] text-[#403536] transition hover:border-[#b44b4e] focus:outline-none focus:ring-2 focus:ring-[#f5d8d4]" aria-label={`Session date: ${label}`} aria-expanded={open}><span className={value ? "" : "text-[#9a8d8e]"}>{label}</span><span className="text-[#a13d3f]">▣</span></button>
+    {open && <div className="absolute z-30 mt-2 w-full min-w-[280px] rounded-2xl border border-[#ead6d2] bg-white p-4 shadow-[0_16px_40px_rgba(70,38,38,.16)]">
+      <div className="mb-3 flex items-center justify-between"><button type="button" onClick={() => setMonth(new Date(Date.UTC(month.getUTCFullYear(), month.getUTCMonth() - 1, 1)))} className="grid size-8 place-items-center rounded-full text-lg text-[#a13d3f] hover:bg-[#fff0ed]">‹</button><strong className="text-sm text-[#30272a]">{monthNames[month.getUTCMonth()]} {month.getUTCFullYear()}</strong><button type="button" onClick={() => setMonth(new Date(Date.UTC(month.getUTCFullYear(), month.getUTCMonth() + 1, 1)))} className="grid size-8 place-items-center rounded-full text-lg text-[#a13d3f] hover:bg-[#fff0ed]">›</button></div>
+      <div className="grid grid-cols-7 gap-1 text-center">{weekdays.map(day => <span key={day} className="py-1 text-[10px] font-bold uppercase text-[#a39798]">{day.slice(0, 2)}</span>)}{cells.map((date, i) => { if (!date) return <span key={`empty-${i}`} />; const key = dateKey(date); const unavailable = key < today || availability.blocked.includes(key) || (availability.weekly.length > 0 && !availability.weekly.some(rule => rule.weekday === date.getUTCDay() && rule.is_available)); const selected = key === value; return <button key={key} type="button" disabled={unavailable} onClick={() => { onChange(key); setOpen(false); }} className={`grid aspect-square place-items-center rounded-full text-xs transition ${selected ? "bg-[#a13d3f] font-bold text-white" : "text-[#403536] hover:bg-[#fff0ed]"} ${unavailable ? "cursor-not-allowed text-[#cfc4c3]" : ""}`}>{date.getUTCDate()}</button>; })}</div>
+      <button type="button" onClick={() => { onChange(today); setOpen(false); }} className="mt-3 w-full border-t border-[#f0e2df] pt-3 text-xs font-semibold text-[#a13d3f]">Today</button>
+    </div>}
+  </div>;
+}
+
+function SessionTime({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [hour, minute] = (value || "09:00").split(":").map(Number);
+  const period = hour >= 12 ? "PM" : "AM";
+  const displayHour = hour % 12 || 12;
+  const choose = (h: number, m: number, p: string) => { let next = h % 12; if (p === "PM") next += 12; onChange(`${String(next).padStart(2, "0")}:${String(m).padStart(2, "0")}`); setOpen(false); };
+  return <div className="relative mt-2"><button type="button" onClick={() => setOpen(!open)} className="flex h-12 w-full items-center justify-between rounded-xl border border-[#e3ceca] bg-[#fffafa] px-3 text-left text-[14px] text-[#403536] transition hover:border-[#b44b4e] focus:outline-none focus:ring-2 focus:ring-[#f5d8d4]" aria-expanded={open}><span>{String(displayHour).padStart(2, "0")}:{String(minute).padStart(2, "0")} {period}</span><span className="text-[#a13d3f]">◷</span></button>{open&&<div className="absolute z-30 mt-2 grid w-full grid-cols-3 gap-2 rounded-2xl border border-[#ead6d2] bg-white p-3 shadow-[0_16px_40px_rgba(70,38,38,.16)]"><div className="max-h-48 space-y-1 overflow-auto">{Array.from({length:12},(_,i)=>i+1).map(h=><button type="button" key={h} onClick={()=>choose(h,minute,period)} className={`w-full rounded-lg px-2 py-2 text-sm ${h===displayHour?"bg-[#a13d3f] text-white":"hover:bg-[#fff0ed]"}`}>{String(h).padStart(2,"0")}</button>)}</div><div className="max-h-48 space-y-1 overflow-auto">{[0,15,30,45].map(m=><button type="button" key={m} onClick={()=>choose(displayHour,m,period)} className={`w-full rounded-lg px-2 py-2 text-sm ${m===minute?"bg-[#a13d3f] text-white":"hover:bg-[#fff0ed]"}`}>{String(m).padStart(2,"0")}</button>)}</div><div className="space-y-1">{["AM","PM"].map(p=><button type="button" key={p} onClick={()=>choose(displayHour,minute,p)} className={`w-full rounded-lg px-2 py-2 text-sm font-semibold ${p===period?"bg-[#a13d3f] text-white":"hover:bg-[#fff0ed]"}`}>{p}</button>)}</div></div>}</div>;
+}
+
 export default function BookingDatesPage() {
   const { draft, setDraft, services, price, quoteError, availability } = useBooking();
   const selectedServices = services.filter((service) => draft.serviceIds.includes(service.id));
@@ -66,10 +92,10 @@ export default function BookingDatesPage() {
   return (
     <div className="booking-content-grid">
       <section className="min-w-0">
-        <h1 className="m-0 text-[21px] font-bold tracking-[-.8px]">
+        <h1 className="m-0 text-[28px] font-bold tracking-[-1px] text-[#30272a]">
           When do you need care?
         </h1>
-        <p className="mb-5 mt-2 text-[13px] text-[#7c7071]">
+        <p className="mb-6 mt-2 max-w-xl text-[14px] leading-6 text-[#7c7071]">
           {hasRange
             ? "Choose an inclusive date range for sitting or boarding. Any selected session services have their own appointment date."
             : "Choose one appointment date for each selected session service."}
@@ -235,32 +261,19 @@ export default function BookingDatesPage() {
                 duration: service.duration,
               };
               return (
-                <fieldset key={service.id} className="rounded-xl border border-[#e9cfcd] bg-white p-4">
+                <fieldset key={service.id} className="rounded-[20px] border border-[#ead6d2] bg-white p-5 shadow-[0_8px_28px_rgba(89,54,52,.06)]">
                   <legend className="px-1 text-sm font-semibold">{service.name} · Per session</legend>
                   <p className="mb-3 text-xs text-[#7c7071]">
                     Choose one appointment date and start time. This service is priced once per session.
                   </p>
-                  <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="grid gap-4 sm:grid-cols-2">
                     <label className="text-xs">
                       Session date
-                      <input
-                        type="date"
-                        required
-                        min={today}
-                        value={schedule.date}
-                        onChange={(event) => updateSession(service.id, schedule, { date: event.target.value })}
-                        className="mt-1 w-full rounded border p-2"
-                      />
+                      <SessionCalendar value={schedule.date} today={today} availability={availability} onChange={(date) => updateSession(service.id, schedule, { date })} />
                     </label>
                     <label className="text-xs">
                       Start time
-                      <input
-                        type="time"
-                        required
-                        value={schedule.time}
-                        onChange={(event) => updateSession(service.id, schedule, { time: event.target.value })}
-                        className="mt-1 w-full rounded border p-2"
-                      />
+                      <SessionTime value={schedule.time} onChange={(time) => updateSession(service.id, schedule, { time })} />
                     </label>
                     {service.unit === "hour" ? (
                       <label className="text-xs">
@@ -287,7 +300,7 @@ export default function BookingDatesPage() {
         {quoteError && <p role="alert" className="mt-3 text-xs text-[#a13d3f]">{quoteError}</p>}
 
         <div className="mt-8 flex items-center justify-between px-1">
-          <Link href="/owner/bookings" className="text-[13px] text-[#A13D3F]">
+          <Link href="/owner/bookings" className="rounded-[7px] border border-[#DCC0BF] px-4 py-2.5 text-[13px] font-semibold text-[#A13D3F] transition hover:bg-[#fff4f2]">
             Cancel
           </Link>
           <div className="flex gap-3">

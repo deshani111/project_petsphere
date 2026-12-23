@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Check, ChevronDown } from "lucide-react";
 import styles from "./admin-select.module.css";
 
-export default function AdminSelect({ value, options, onValueChange, name, disabled = false, ariaLabel, prefix, compact = false }) {
+export default function AdminSelect({ value, options, onValueChange, name, disabled = false, ariaLabel, prefix, compact = false, variant = "" }) {
   const id = useId();
   const normalizedOptions = options.map((option) => typeof option === "string" ? { value: option, label: option } : option);
   const selectedIndex = normalizedOptions.findIndex((option) => option.value === value);
@@ -72,7 +72,7 @@ export default function AdminSelect({ value, options, onValueChange, name, disab
   const selectedOption = normalizedOptions[selectedIndex];
 
   return (
-    <div className={`${styles.select} ${compact ? styles.compact : ""}`} ref={selectRef}>
+    <div className={`${styles.select} ${compact ? styles.compact : ""} ${variant ? styles[variant] ?? "" : ""}`} ref={selectRef}>
       {name && <input type="hidden" name={name} value={value} disabled={disabled} />}
       <button
         className={styles.trigger}

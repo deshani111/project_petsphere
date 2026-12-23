@@ -125,9 +125,7 @@ export default function PetProfilePage({ params }: Params) {
       <div className="mx-auto max-w-6xl space-y-5 sm:space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <nav aria-label="Breadcrumb" className="mb-2 flex items-center gap-2 text-xs text-[#947e80]">
-              <Link href="/owner/pets" className="hover:text-[#a63c42]">My Pets</Link><span aria-hidden="true">›</span><span className="text-[#544244]">{pet.pet_name}</span>
-            </nav>
+            <Link href="/owner/pets" className="mb-3 inline-flex h-9 items-center gap-2 rounded-lg border border-[#e7cecc] bg-white px-3 text-xs font-semibold text-[#8f3d42] transition hover:bg-[#fff5f3]"><ArrowLeft size={14} aria-hidden="true" />Back to My Pets</Link>
             <h1 className="text-2xl font-bold tracking-tight text-[#392e30] sm:text-[28px]">Pet Profile</h1>
           </div>
           <Link href={`/owner/pets/${petId}/edit`} className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#ad3d43] px-4 text-sm font-semibold text-white transition hover:bg-[#96353a]"><Pencil size={15} />Edit Profile</Link>
@@ -172,11 +170,6 @@ export default function PetProfilePage({ params }: Params) {
             <Card>
               <SectionTitle icon={<HeartPulse size={17} className="text-[#b34b50]" />}>About {pet.pet_name}</SectionTitle>
               <p className="mt-4 whitespace-pre-line rounded-xl border border-[#f3e5e4] bg-[#fffafa] p-4 text-sm leading-6 text-[#635557]">{notes.about || "No details have been added for this pet yet."}</p>
-            </Card>
-
-            <Card>
-              <SectionTitle icon={<FileText size={17} className="text-[#b34b50]" />}>Medications &amp; Health Notes</SectionTitle>
-              <p className="mt-4 whitespace-pre-line rounded-xl border border-[#f3e5e4] bg-[#fffafa] p-4 text-sm leading-6 text-[#635557]">{notes.medications || "No medications or health notes recorded."}</p>
             </Card>
 
             <Card>

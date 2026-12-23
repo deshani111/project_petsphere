@@ -77,17 +77,17 @@ export default function NewBookingPage() {
 
         {!services.some(s=>s.bookable) && <p className="mb-4 text-sm">This sitter has no bookable services.</p>}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {services.map((service) => {
-            const isSelected = service.bookable&&draft.serviceIds.includes(service.id);
+          {services.filter((service) => service.bookable).map((service) => {
+            const isSelected = draft.serviceIds.includes(service.id);
 
             return (
               <button
                 type="button"
                 key={service.id}
                 disabled={!service.bookable} onClick={() => setDraft({ serviceIds: isSelected ? draft.serviceIds.filter(id=>id!==service.id) : [...draft.serviceIds,service.id] })}
-                className={`relative min-h-[220px] overflow-hidden rounded-[11px] border bg-white p-3.5 text-left text-[#292323] transition hover:border-[#A13D3F] disabled:bg-[#f4f4f4] disabled:text-[#737373] disabled:border-[#dedede] disabled:cursor-not-allowed ${
+                className={`relative min-h-45 overflow-hidden rounded-[11px] border bg-white p-3.5 text-left text-[#292323] transition hover:border-[#A13D3F] ${
                   isSelected
-                    ? "border-[#A13D3F] shadow-[inset_0_0_0_1px_#A13D3F]"
+                    ? "border-[#A13D3F] bg-[#fff8f7] shadow-[inset_0_0_0_1px_#A13D3F]"
                     : "border-[#e9cfcd]"
                 }`}
                 aria-pressed={isSelected}
@@ -97,7 +97,7 @@ export default function NewBookingPage() {
                 </span>
 
                 <span
-                  className={`absolute right-3 top-3 grid h-4 w-4 place-items-center rounded-full border text-[9px] ${
+                  className={`absolute right-3 top-3 grid h-5 w-5 place-items-center rounded-full border text-[10px] ${
                     isSelected
                       ? "border-[#b23f43] bg-[#b23f43] text-white"
                       : "border-[#DCC0BF] bg-white text-transparent"
@@ -109,6 +109,8 @@ export default function NewBookingPage() {
                 <strong className="mt-10 block text-[14px]">
                   {service.name}
                 </strong>
+
+                {isSelected && <span className="mt-1 block text-[10px] font-semibold uppercase tracking-wide text-[#A13D3F]">Selected</span>}
 
                 <p className="mb-10 mt-2 text-[12px] leading-[1.45] text-[#675c5d]">
                   {service.bookable?service.description:service.reason}
@@ -129,10 +131,10 @@ export default function NewBookingPage() {
           })}
         </div>
 
-        <div className="mt-4 flex items-center justify-between px-1">
+        <div className="sticky bottom-0 z-10 mt-5 flex items-center justify-between border-t border-[#efdcda] bg-[#fff8f7]/95 px-1 py-4 backdrop-blur-sm">
           <Link
             href="/owner/bookings"
-            className="text-[12px] text-[#675c5d]"
+            className="rounded-[7px] border border-[#DCC0BF] px-4 py-2 text-[12px] font-semibold text-[#A13D3F] transition hover:bg-[#fff4f2]"
           >
             Cancel
           </Link>

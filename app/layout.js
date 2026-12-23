@@ -1,6 +1,6 @@
 
 import "./globals.css";
-import { Inter, Manrope, Playfair_Display } from "next/font/google";
+import { Inter, Manrope } from "next/font/google";
 import { cookies } from "next/headers";
 import LayoutShell from "../components/shared/layout-shell";
 import { SESSION_COOKIE_NAME, getCachedSessionAccount } from "../modules/auth/auth.service";
@@ -14,14 +14,6 @@ const inter = Inter({
   display: "swap",
   variable: "--font-inter",
   weight: ["400", "500", "600", "700"],
-});
-
-const playfairDisplay = Playfair_Display({
-  subsets: ["latin"],
-  display: "swap",
-  variable: "--font-playfair-display",
-  style: "italic",
-  weight: "700",
 });
 
 const manrope = Manrope({
@@ -51,7 +43,7 @@ export default async function RootLayout({ children }) {
   return (
     <html
       lang="en"
-      className={`${inter.variable} ${playfairDisplay.variable} ${manrope.variable}`}
+      className={`${inter.variable} ${manrope.variable}`}
       data-scroll-behavior="smooth"
       suppressHydrationWarning
     >

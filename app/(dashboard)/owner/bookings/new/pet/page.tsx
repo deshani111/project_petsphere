@@ -95,7 +95,7 @@ export default function SelectPetPage() {
         <div className="mt-4 flex items-center justify-between border-t border-[#efdcda] pt-3">
           <Link
             href="/owner/bookings"
-            className="text-sm text-[#A13D3F]"
+            className="rounded-[7px] border border-[#DCC0BF] px-4 py-2 text-sm font-semibold text-[#A13D3F] transition hover:bg-[#fff4f2]"
           >
             Cancel
           </Link>

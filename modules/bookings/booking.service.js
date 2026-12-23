@@ -1,5 +1,6 @@
 import {readPetPolicy,evaluatePet} from "../../lib/booking-eligibility";
 import { prisma } from "../../lib/prisma";
+import { processReviewBookingEvents } from "../reviews/review-system.service.js";
 import { BookingError, calculateLines, cents, money, clock, exceedsCapacity, identifier, instant, pricingBasisForService, pricingUnitForService, sanitizeDraft, serviceDateMode, uuid } from "./booking-rules.mjs";
 
 export const BOOKING_STATUSES = ["pending","confirmed","in_progress","completed","cancelled","rejected"];
@@ -7,7 +8,7 @@ export const BOOKING_TRANSITIONS = { pending:["confirmed","rejected","cancelled"
 export const isValidBookingStatus = (value) => BOOKING_STATUSES.includes(value);
 export const bookingInclude = {
   pet:true, service_type:true,
-  pet_sitter:{select:{sitter_id:true,profile_image:true,professional_title:true,address:true,service_area:true,users:{select:{first_name:true,last_name:true}}}},
+  pet_sitter:{select:{sitter_id:true,profile_image:true,professional_title:true,address:true,service_area:true,users:{select:{user_id:true,first_name:true,last_name:true}}}},
   pet_owner:{select:{users:{select:{user_id:true,first_name:true,last_name:true,phone_number:true}}}},
   payment:{select:{payment_id:true,amount:true,status:true,payment_method:true,transaction_ref:true,invoice_number:true,payment_date:true,gateway_order_id:true,refunds:{where:{status:'COMPLETED'},select:{amount:true}}},orderBy:[{payment_date:"desc"},{payment_id:"desc"}]},
   status_history:{orderBy:[{created_at:"asc"},{history_id:"asc"}]},
@@ -26,12 +27,17 @@ export function formatBooking(row) {
   const totalKnown=row.total_amount!==null&&row.total_amount!==undefined;
   const total=totalKnown?cents(row.total_amount):null;
   const subtotal=services.length?services.reduce((sum,line)=>sum+cents(line.total),0):null;
-  const status=total!==null&&paid>=total&&paid>0?"paid":paid>0?"partially_paid":payments[0]?.status??"unpaid";
+  const latestPayment=payments[0]?.status??"unpaid";
+  const paymentState=refunded>0&&paid<=refunded?"refunded":total!==null&&paid>=total&&paid>0?"paid":paid>0?"partially_paid":["pending","processing","failed","cancelled"].includes(latestPayment)?latestPayment:"unpaid";
+  if(row.status==="completed"&&total!==null&&paid<total) console.warn("[booking-status] completed booking has an outstanding payment",{bookingId:String(row.booking_id),total:money(total),paid:money(paid),paymentState});
+  if(paymentState==="paid"&&total!==null&&paid>total) console.warn("[booking-status] payment exceeds booking total",{bookingId:String(row.booking_id),total:money(total),paid:money(paid)});
+  const status=paymentState;
   const history=(row.status_history??[]).map(h=>({id:String(h.history_id),status:h.status,reason:h.reason,at:h.created_at}));
   return serial({
     pricing:{totalKnown,subtotal:subtotal===null?null:money(subtotal),matchesLines:subtotal===null||total===null?null:subtotal===total},
     payments,paymentSummary:{status,paid:money(paid),refunded:money(refunded),outstanding:total===null?null:money(Math.max(0,total-paid)),canCheckout:total!==null&&total>paid&&["confirmed","in_progress"].includes(row.status)&&status!=="refunded"&&!row.payment.some(p=>["processing","refunded","chargeback"].includes(p.status)||(p.status==="pending"&&!p.gateway_order_id))},
     history,cancellationReason:row.status==="cancelled"?[...history].reverse().find(h=>h.status==="cancelled")?.reason??null:null,
+    paymentStatus:status,
     id:String(row.booking_id),status:row.status,startDate:row.start_date,endDate:row.end_date,
     amount:Number(row.total_amount??0),total:row.total_amount?.toString()??"0",notes:row.notes??"",
     rejectionReason:row.rejection_reason,decidedAt:row.decided_at,dropOff:row.drop_off,pickUp:row.pick_up,createdAt:row.created_at,
@@ -171,8 +177,9 @@ export async function getOwnerBooking(ownerId,id) {
   return prisma.booking.findFirst({where:{owner_id:ownerId,booking_id:identifier(id)},include:bookingInclude});
 }
 
-export async function listSitterBookings(sitterId,where={}) {
-  return (await prisma.booking.findMany({where:{...where,sitter_id:sitterId},include:bookingInclude,orderBy:{booking_id:"desc"}})).map(formatBooking);
+export async function listSitterBookings(sitterId,where={},options={}) {
+  const take = Number.isSafeInteger(options.take) && options.take > 0 ? Math.min(options.take, 50) : undefined;
+  return (await prisma.booking.findMany({where:{...where,sitter_id:sitterId},include:bookingInclude,orderBy:options.orderBy || {booking_id:"desc"},...(take ? {take} : {})})).map(formatBooking);
 }
 export async function getSitterBooking(sitterId,id) {
   return prisma.booking.findFirst({where:{sitter_id:sitterId,booking_id:identifier(id)},include:bookingInclude});
@@ -180,7 +187,7 @@ export async function getSitterBooking(sitterId,id) {
 export async function updateSitterBookingStatus(sitterId,id,nextStatus,reason="") {
   if(!isValidBookingStatus(nextStatus)||typeof reason!=="string"||reason.length>1000)throw new BookingError("Invalid booking decision.");
   const bookingId=identifier(id);
-  return prisma.$transaction(async tx=>{
+  const result=await prisma.$transaction(async tx=>{
     await tx.$queryRaw`SELECT sitter_id FROM pet_sitter WHERE sitter_id = ${sitterId} FOR UPDATE`;
     const row=await tx.booking.findFirst({where:{booking_id:bookingId,sitter_id:sitterId},include:bookingInclude});
     if(!row)throw new BookingError("Booking not found.",404);
@@ -202,6 +209,14 @@ export async function updateSitterBookingStatus(sitterId,id,nextStatus,reason=""
     if(!updated.count)throw new BookingError("This booking has already changed.",409);
     await tx.booking_status_history.create({data:{booking_id:bookingId,status:nextStatus,reason:["rejected","cancelled"].includes(nextStatus)?reason.trim()||null:null}});
     await tx.notification.create({data:{user_id:row.pet_owner.users.user_id,type:"booking_status",message:"Your booking #"+bookingId+" was "+nextStatus+".",link:"/owner/bookings/"+bookingId}});
-    return {booking:formatBooking(await tx.booking.findUnique({where:{booking_id:bookingId},include:bookingInclude}))};
+    if (nextStatus === "completed") await tx.review_booking_event.create({ data: { booking_id: bookingId } });
+    return {
+      booking:formatBooking(await tx.booking.findUnique({where:{booking_id:bookingId},include:bookingInclude})),
+      reviewRecipients:{ownerUserId:row.pet_owner.users.user_id,sitterUserId:row.pet_sitter?.users?.user_id??null},
+    };
   },{timeout:20000});
+  if(nextStatus==="completed") {
+    await processReviewBookingEvents();
+  }
+  return {booking:result.booking};
 }

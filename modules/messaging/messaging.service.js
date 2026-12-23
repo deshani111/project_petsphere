@@ -51,6 +51,12 @@ export async function getSitterConversations(sitter) {
   ]);
 
   const seen = new Set();
+  const unreadBySender = new Map();
+  for (const message of messages) {
+    if (message.receiver_id === sitter.user_id && !message.is_read) {
+      unreadBySender.set(message.sender_id, (unreadBySender.get(message.sender_id) || 0) + 1);
+    }
+  }
   const conversations = [];
   for (const message of messages) {
     const other = message.sender_id === sitter.user_id
@@ -64,7 +70,7 @@ export async function getSitterConversations(sitter) {
       name: `${other.first_name} ${other.last_name}`.trim(),
       preview: message.message_text,
       sentAt: message.sent_date,
-      unread: messages.filter((item) => item.sender_id === other.user_id && item.receiver_id === sitter.user_id && !item.is_read).length,
+      unread: unreadBySender.get(other.user_id) || 0,
     });
   }
 

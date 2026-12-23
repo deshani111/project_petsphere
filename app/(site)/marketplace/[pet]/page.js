@@ -1,9 +1,9 @@
-import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CalendarDays, Mail, MapPin, Phone, ShieldCheck, UserRound } from "lucide-react";
 import { prisma } from "../../../../lib/prisma";
 import styles from "./page.module.css";
+import ListingGallery from "./listing-gallery";
 
 const LOCATION_MARKER = "\n\nLocation: ";
 const PET_DETAILS_MARKER = "\n\nPet details:\n";
@@ -23,7 +23,7 @@ function splitDescription(value) {
 
 function formatPrice(price) {
   if (!price) return "Price on request";
-  return `Rs. ${new Intl.NumberFormat("en-LK", { maximumFractionDigits: 0 }).format(Number(price))}`;
+  return `Rs. ${new Intl.NumberFormat("en-LK", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(price))}`;
 }
 
 function getPoster(listing) {
@@ -67,11 +67,7 @@ export default async function MarketplaceProfilePage({ params }) {
         <Link href="/marketplace" className={styles.back}><span aria-hidden="true">←</span> Marketplace</Link>
         <div className={styles.layout}>
           <div className={styles.mainColumn}>
-            <div className={styles.imageWrap}>
-              <Image src={listing.photo_url || "/marketplace-cooper.webp"} alt={listing.title} fill priority sizes="(max-width: 850px) 100vw, 66vw" />
-              <div className={styles.imageOverlay}><span>Available now</span><p>{listing.title}</p></div>
-            </div>
-            {listing.photos.length > 1 && <div className={styles.photoStrip}>{listing.photos.map((photo, index) => <Image key={photo.photo_url} src={photo.photo_url} alt={`${listing.title} photo ${index + 1}`} width={110} height={80} />)}</div>}
+            <ListingGallery title={listing.title} photos={[listing.photo_url, ...listing.photos.map((photo) => photo.photo_url)].filter(Boolean)} />
             <section className={styles.about}>
               <span className={styles.eyebrow}>About this listing</span>
               <h1>{listing.title}</h1>
@@ -83,12 +79,13 @@ export default async function MarketplaceProfilePage({ params }) {
           </div>
           <aside className={styles.sidebar}>
             <div className={styles.priceCard}>
-              <span className={styles.status}><ShieldCheck size={15} aria-hidden="true" /> Available listing</span>
+              <span className={styles.status}><ShieldCheck size={15} aria-hidden="true" /> Approved listing</span>
               <p>Listing price</p><strong>{formatPrice(listing.price)}</strong><div className={styles.divider} />
               <span className={styles.location}><MapPin size={16} aria-hidden="true" />{details.location || "Location available on request"}</span>
-              <small>Contact the seller directly to ask about care, routine, and availability.</small>
+              <small>Ask the seller about care, routine, and current availability.</small>
+              <a className={styles.contactCta} href={poster.phone ? `tel:${poster.phone.replace(/\s/g, "")}` : poster.email ? `mailto:${poster.email}` : "#poster-contact"}>Contact seller <span aria-hidden="true">→</span></a>
             </div>
-            <div className={styles.posterCard}>
+            <div id="poster-contact" className={styles.posterCard}>
               <span className={styles.posterLabel}>Posted by</span>
               <h2><UserRound size={16} aria-hidden="true" />{poster.name}</h2>
               {poster.phone ? <a href={`tel:${poster.phone.replace(/\s/g, "")}`}><Phone size={15} aria-hidden="true" />{poster.phone}</a> : <span className={styles.unavailable}><Phone size={15} aria-hidden="true" />Phone not provided</span>}

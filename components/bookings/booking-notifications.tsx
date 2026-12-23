@@ -5,10 +5,20 @@ import { Bell } from "lucide-react";
 export function BookingNotifications({role}:{role:"owner"|"sitter"}){
  const [open,setOpen]=useState(false),[rows,setRows]=useState<{notification_id:string;link:string|null;message:string|null;is_read:boolean}[]>([]),[error,setError]=useState("");
  useEffect(()=>{
-  let gone=false;
-  const load=()=>fetch("/api/"+role+"/notifications",{cache:"no-store"}).then(async response=>{const data=await response.json();if(!response.ok)throw Error(data.message);if(!gone)setRows(data.notifications??[]);}).catch(()=>{});
-  void load();const timer=window.setInterval(()=>{if(document.visibilityState==="visible")void load();},15000);
-  return()=>{gone=true;window.clearInterval(timer);};
+  let gone=false,failures=0,timer=0;
+  let active:AbortController|null=null;
+  const schedule=(delay:number)=>{window.clearTimeout(timer);timer=window.setTimeout(()=>void load(),delay);};
+  const load=async()=>{
+   if(gone||active)return;
+   if(document.visibilityState!=="visible"){schedule(15000);return;}
+   const controller=new AbortController();active=controller;
+   try{const response=await fetch("/api/"+role+"/notifications",{cache:"no-store",signal:controller.signal});const data=await response.json();if(!response.ok)throw Error(data.message);if(!gone){setRows(data.notifications??[]);failures=0;}}
+   catch{if(!gone&&!controller.signal.aborted)failures=Math.min(failures+1,5);}
+   finally{if(active===controller)active=null;if(!gone)schedule(failures?Math.min(15000*2**failures,120000):15000);}
+  };
+  const resume=()=>{if(document.visibilityState==="visible"){window.clearTimeout(timer);void load();}};
+  void load();window.addEventListener("focus",resume);document.addEventListener("visibilitychange",resume);
+  return()=>{gone=true;active?.abort();window.clearTimeout(timer);window.removeEventListener("focus",resume);document.removeEventListener("visibilitychange",resume);};
  },[role]);
  return <div className="relative">
  <button type="button" aria-label="Booking notifications" aria-expanded={open} className="relative grid size-10 place-items-center rounded-lg text-[#75686A] hover:bg-[#FFF1F2]" onClick={()=>setOpen(!open)}>

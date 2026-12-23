@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { useEffect, useMemo, useState } from "react";
 import {
   CalendarDays,
@@ -9,17 +10,19 @@ import {
   Clock3,
   PawPrint,
   Play,
+  Search,
+  Timer,
   UserRound,
   X,
 } from "lucide-react";
 import styles from "./page.module.css";
 
 const filters = [
-  ["all", "All bookings"],
-  ["pending", "Pending"],
-  ["confirmed", "Confirmed"],
-  ["in_progress", "In progress"],
-  ["completed", "Completed"],
+  ["all", "All bookings", CalendarDays],
+  ["pending", "Pending", Clock3],
+  ["confirmed", "Confirmed", Check],
+  ["in_progress", "In progress", Timer],
+  ["completed", "Completed", CircleCheck],
 ];
 
 const statusLabel = (status) => String(status || "").replace("_", " ");
@@ -49,16 +52,18 @@ function BookingActions({ booking, onUpdate, busy }) {
 
 function BookingCard({ booking, onUpdate, busy }) {
   const date = booking.startDate
-    ? `${formatDate(booking.startDate)}${booking.endDate ? ` – ${formatDate(booking.endDate)}` : ""}`
+    ? `${formatDate(booking.startDate)}${booking.endDate && booking.endDate !== booking.startDate ? ` – ${formatDate(booking.endDate)}` : ""}`
     : "Date to be confirmed";
 
   return <article className={styles.bookingCard}>
     <div className={styles.cardTop}>
       <div className={styles.petIdentity}>
-        <span className={styles.petAvatar}><PawPrint size={20} /></span>
+        <span className={styles.petAvatar}>{booking.pet.photo
+          ? <Image src={booking.pet.photo} width={48} height={48} alt="" unoptimized />
+          : <PawPrint size={20} />}</span>
         <div><h2>{booking.pet.name}</h2><p>{booking.pet.breed || booking.pet.species || "Pet"}</p></div>
       </div>
-      <BookingStatus status={booking.status} />
+      <div className={styles.badges}><BookingStatus status={booking.status} />{booking.paymentStatus === "paid" && <span className={styles.paid}><CircleCheck size={14} />Paid</span>}</div>
     </div>
     <div className={styles.owner}><UserRound size={14} /><span>Owner</span><strong>{booking.owner.name}</strong></div>
     <div className={styles.details}>
@@ -66,13 +71,13 @@ function BookingCard({ booking, onUpdate, busy }) {
       <div><span className={styles.detailIcon}><CalendarDays size={15} /></span><small>Date</small><strong>{date}</strong></div>
       {booking.startTime && <div><span className={styles.detailIcon}><Clock3 size={15} /></span><small>Time</small><strong>{booking.startTime}</strong></div>}
     </div>
-    <div className="mt-3 grid gap-2">
+    <div className={styles.rates}>
       {booking.services?.map((line) => {
-        const unit = line.unit === "day" ? "day" : line.unit;
-        const pricingType = line.unit === "day" ? "Per day" : line.unit === "session" ? "Per session" : `Per ${unit}`;
+        const unit = line.unit;
         const rate = Number(line.price).toLocaleString("en-LK", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-        return <p key={line.id} className="rounded-lg bg-[#fff8f7] px-3 py-2 text-xs text-[#665758]">
-          <strong>{pricingType}:</strong> Rs. {rate} / {unit} · {line.quantity} {unit}{line.quantity === 1 ? "" : "s"} · Total Rs. {Number(line.total).toLocaleString("en-LK", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+        return <p key={line.id}>
+          <span>Rs. {rate} × {line.quantity} {unit}{line.quantity === 1 ? "" : "s"}</span>
+          <strong>Rs. {Number(line.total).toLocaleString("en-LK", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
         </p>;
       })}
     </div>
@@ -95,6 +100,7 @@ function AccessState({ onRetry }) {
 export default function BookingsPage() {
   const [bookings, setBookings] = useState([]);
   const [filter, setFilter] = useState("all");
+  const [query, setQuery] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [authRequired, setAuthRequired] = useState(false);
@@ -161,32 +167,40 @@ export default function BookingsPage() {
     }
   }
 
-  const counts = useMemo(() => bookings.reduce((result, booking) => {
+  const search = query.trim().toLowerCase();
+  const matches = useMemo(() => search ? bookings.filter(({ pet, owner, service }) =>
+    [pet.name, owner.name, service].some(value => value?.toLowerCase().includes(search))
+  ) : bookings, [bookings, search]);
+  const counts = useMemo(() => matches.reduce((result, booking) => {
     result[booking.status] = (result[booking.status] || 0) + 1;
     result.all += 1;
     return result;
-  }, { all: 0 }), [bookings]);
-  const visibleBookings = filter === "all" ? bookings : bookings.filter((booking) => booking.status === filter);
+  }, { all: 0 }), [matches]);
+  const visibleBookings = filter === "all" ? matches : matches.filter((booking) => booking.status === filter);
 
   return <div className={styles.page}><div className={styles.content}>
-    <header className={styles.hero}>
-      <div><p className={styles.eyebrow}>Care schedule</p><h1>My bookings</h1><p className={styles.subtitle}>Your care calendar, thoughtfully organized.</p></div>
-      <div className={styles.heroMark}><CalendarDays size={34} strokeWidth={1.5} /><span>{counts.confirmed || 0} upcoming</span></div>
+    <header className={styles.heading}>
+      <h1>My bookings</h1>
+      {!authRequired && !error && <label className={styles.search}>
+        <Search size={17} />
+        <input type="search" value={query} onChange={event => setQuery(event.target.value)}
+          placeholder="Search pets, owners or services" aria-label="Search pets, owners or services" />
+      </label>}
     </header>
 
     {authRequired ? <AccessState onRetry={load} /> : error ? <section className={styles.errorState} role="alert"><span className={styles.accessIcon}><CalendarDays size={23} /></span><h2>Bookings are temporarily unavailable</h2><p>{error}</p><button type="button" className={styles.secondaryAction} onClick={load}>Try again</button></section> : <>
-      <section className={styles.summary} aria-label="Booking summary">
-        <div><span>Total bookings</span><strong>{counts.all}</strong></div>
-        <div><span>Needs your response</span><strong>{counts.pending || 0}</strong></div>
-        <div><span>In progress</span><strong>{counts.in_progress || 0}</strong></div>
-        <div><span>Completed</span><strong>{counts.completed || 0}</strong></div>
-      </section>
-
-      <div className={styles.toolbar}><div className={styles.filters} role="group" aria-label="Filter bookings">{filters.map(([value, label]) => <button key={value} type="button" aria-pressed={filter === value} className={filter === value ? styles.activeFilter : ""} onClick={() => setFilter(value)}>{label}<b>{counts[value] || 0}</b></button>)}</div><span className={styles.resultCount}>{visibleBookings.length} {visibleBookings.length === 1 ? "booking" : "bookings"}</span></div>
+      <div className={styles.filters} role="group" aria-label="Filter bookings">
+        {filters.map(([value, label, Icon]) => (
+          <button key={value} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)}>
+            <i><Icon size={18} /></i>{label}<strong>{loading ? "–" : counts[value] || 0}</strong>
+          </button>
+        ))}
+      </div>
 
       {message && <p className={styles.message} role="status">{message}</p>}
       {loading ? <div className={styles.loadingGrid} aria-busy="true" aria-label="Loading bookings">{[1, 2, 3].map((item) => <div className={styles.skeletonCard} key={item} />)}</div>
         : visibleBookings.length ? <div className={styles.bookingGrid}>{visibleBookings.map((booking) => <BookingCard key={booking.id} booking={booking} onUpdate={update} busy={busyId === booking.id} />)}</div>
+        : search ? <section className={styles.empty}><Search size={24} /><h2>No matching bookings</h2><button type="button" onClick={() => { setQuery(""); setFilter("all"); }}>Clear search and filters</button></section>
         : <section className={styles.empty}><span className={styles.emptyIcon}><CalendarDays size={24} /></span><h2>{filter === "all" ? "No bookings yet" : `No ${statusLabel(filter)} bookings`}</h2><p>{filter === "all" ? "New booking requests will appear here when an owner chooses your services." : "Try another filter to see more of your care schedule."}</p>{filter !== "all" && <button type="button" onClick={() => setFilter("all")}>View all bookings</button>}</section>}
     </>}
   </div></div>;

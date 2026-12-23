@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrowLeft, ImagePlus, Heading2, List, Pilcrow, Send, SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
@@ -83,11 +84,11 @@ function getInitialData(editSlug) {
     image: source.image || "",
     imageAlt: source.imageAlt || "",
     imageCaption: source.imageCaption || "",
-    blocks: Array.isArray(source.content) && source.content.length ? source.content : emptyBlocks,
+    blocks: source.blocks?.length ? source.blocks : Array.isArray(source.content) && source.content.length ? source.content : emptyBlocks,
     category: source.category || "",
     tags: source.tags || [],
-    authorName: source.author?.name || "",
-    publishDate: source.date ? new Date(source.date).toISOString().slice(0, 10) : today(),
+    authorName: source.authorName || source.author?.name || "",
+    publishDate: source.publishDate || today(),
     slug: source.slug || "",
   };
 }
@@ -101,7 +102,7 @@ export default function CreateBlogPage() {
   const [statusMessage, setStatusMessage] = useState("");
   const [saveError, setSaveError] = useState("");
   const [isSaving, setIsSaving] = useState(false);
-  const [publishedPost, setPublishedPost] = useState(null);
+  const [submitted, setSubmitted] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [imageName, setImageName] = useState("");
   const fieldRefs = useRef({});
@@ -118,13 +119,19 @@ export default function CreateBlogPage() {
   }, []);
 
   useEffect(() => {
+    if (!dirty || submitted || isSaving) return;
     const timer = window.setTimeout(() => {
-      window.localStorage.setItem(DRAFT_KEY, JSON.stringify(data));
+      try {
+        window.localStorage.setItem(DRAFT_KEY, JSON.stringify(data));
+      } catch {
+        setStatusMessage("Draft couldn’t be saved on this device.");
+        return;
+      }
       setDirty(false);
-      setStatusMessage("Saved just now");
-    }, 2500);
+      setStatusMessage("Draft saved on this device");
+    }, 500);
     return () => window.clearTimeout(timer);
-  }, [data]);
+  }, [data, dirty, submitted, isSaving]);
 
   useEffect(() => {
     const leave = (event) => {
@@ -193,7 +200,7 @@ export default function CreateBlogPage() {
     if (!data.imageAlt.trim()) nextErrors.imageAlt = "Add an image description.";
     setErrors(nextErrors);
     const first = Object.keys(nextErrors)[0];
-    if (first) fieldRefs.current[first]?.focus();
+    if (first) fieldRefs.current[first === "image" ? "cover" : first]?.focus();
     return !first;
   }
 
@@ -213,7 +220,7 @@ export default function CreateBlogPage() {
       window.localStorage.removeItem(DRAFT_KEY);
       setDirty(false);
       setStatusMessage("Post submitted for admin approval.");
-      setPublishedPost(null);
+      setSubmitted(true);
     } catch (error) {
       console.error("Could not save blog post.", error);
       setSaveError("Could not save this post. Please try again.");
@@ -222,15 +229,24 @@ export default function CreateBlogPage() {
     }
   }
 
+  if (submitted) return (
+    <main className={styles.createPage}>
+      <section className={styles.settingsCard}>
+        <h1>Post submitted for approval</h1>
+        <p>{data.title} is awaiting review.</p>
+        <Link className={styles.backLink} href="/blog/my">View my posts</Link>
+      </section>
+    </main>
+  );
+
   return (
     <main className={styles.createPage}>
       <div className={styles.pageIntro}>
-        <Link className={styles.backLink} href="/blog">Back to blog</Link>
         <div>
-          <p className={styles.eyebrow}>PetSphere journal</p>
-          <h1>Write a new post</h1>
-          <p className={styles.introText}>Share a calm, useful idea with pet families.</p>
+          <Link className={styles.backBtn} href="/blog" title="Back to blog" aria-label="Back to blog"><ArrowLeft size={16} /></Link>
+          <h1>{editSlug ? "Edit post" : "Write a new post"}</h1>
         </div>
+        <span className={styles.savedText} role="status">{statusMessage || (dirty ? "Saving draft…" : "")}</span>
       </div>
 
       {Object.keys(errors).length > 0 && <div className={styles.formError} role="alert" aria-live="polite">Please fix the first error below.</div>}
@@ -247,20 +263,12 @@ export default function CreateBlogPage() {
             className={`${styles.dropZone} ${errors.image ? styles.hasError : ""}`}
             onDragOver={(event) => event.preventDefault()}
             onDrop={(event) => { event.preventDefault(); chooseImage(event.dataTransfer.files[0]); }}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" || event.key === " ") {
-                event.preventDefault();
-                fieldRefs.current.image?.click();
-              }
-            }}
-            role="button"
-            tabIndex="0"
-            aria-label="Choose a cover image"
+
           >
-            {data.image ? <img src={data.image} alt={data.imageAlt || "Cover preview"} /> : <p>Drop an image here</p>}
-            <label className={styles.chooseButton} htmlFor="cover-image">Choose image</label>
+            {data.image ? <img src={data.image} alt={data.imageAlt || "Cover preview"} /> : <><ImagePlus size={30} /><p>Drag and drop your cover image here</p></>}
+            <button ref={node => { fieldRefs.current.cover = node; }} className={styles.chooseButton} type="button" onClick={() => fieldRefs.current.image.click()}>{data.image ? "Replace image" : "Choose image"}</button>
             <input ref={(element) => { fieldRefs.current.image = element; }} id="cover-image" type="file" accept="image/*" onChange={(event) => chooseImage(event.target.files[0])} />
-            {data.image && <button className={styles.removeButton} type="button" onClick={() => update({ image: "" })}>Remove image</button>}
+            {data.image && <button className={styles.removeButton} type="button" onClick={() => { update({ image: "" }); setImageName(""); fieldRefs.current.image.value = ""; }}>Remove image</button>}
           </div>
           {errors.image && <p className={styles.fieldError} aria-live="polite">{errors.image}</p>}
           <div className={styles.twoFields}>
@@ -269,34 +277,30 @@ export default function CreateBlogPage() {
           </div>
 
           <div className={styles.contentHeader}><h2>Content</h2><span>{wordCount(data.blocks)} words</span></div>
-          <div className={styles.blocks}>
+          <div className={styles.blocks} tabIndex={-1} ref={node => { fieldRefs.current.content = node; }}>
             {data.blocks.map((block, index) => <div className={styles.block} key={`${block.type}-${index}`}>
               <div className={styles.blockTop}><span>{block.type === "heading" ? "Heading" : block.type === "list" ? "Bulleted list" : "Paragraph"}</span><div><button type="button" onClick={() => moveBlock(index, -1)} disabled={index === 0} aria-label={`Move block ${index + 1} up`}>↑</button><button type="button" onClick={() => moveBlock(index, 1)} disabled={index === data.blocks.length - 1} aria-label={`Move block ${index + 1} down`}>↓</button><button type="button" onClick={() => removeBlock(index)} disabled={data.blocks.length === 1} aria-label={`Delete block ${index + 1}`}>×</button></div></div>
               {block.type === "list" ? <textarea value={block.items.join("\n")} onChange={(event) => updateBlock(index, { items: event.target.value.split("\n") })} placeholder="One item per line" rows="3" /> : block.type === "heading" ? <input value={block.text} onChange={(event) => updateBlock(index, { text: event.target.value })} placeholder="Add a heading" /> : <textarea value={block.text} onChange={(event) => updateBlock(index, { text: event.target.value })} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); const blocks = [...data.blocks]; blocks.splice(index + 1, 0, { type: "paragraph", text: "" }); update({ blocks }); } }} placeholder="Write a paragraph" rows="4" />}
             </div>)}
           </div>
           {errors.content && <p className={styles.fieldError} aria-live="polite">{errors.content}</p>}
-          <div className={styles.addButtons}><button type="button" onClick={() => addBlock("heading")}>Add heading</button><button type="button" onClick={() => addBlock("paragraph")}>Add paragraph</button><button type="button" onClick={() => addBlock("list")}>Add list</button></div>
+          <div className={styles.addButtons}><button type="button" onClick={() => addBlock("heading")}><Heading2 size={16} /> Add heading</button><button type="button" onClick={() => addBlock("paragraph")}><Pilcrow size={16} /> Add paragraph</button><button type="button" onClick={() => addBlock("list")}><List size={16} /> Add list</button></div>
         </section>
 
         <aside className={styles.settings} aria-label="Post settings">
           <div className={styles.settingsCard}>
-            <h2>Post settings</h2>
+            <h2><SlidersHorizontal size={17} /> Post settings</h2>
             <label className={styles.fieldLabel} htmlFor="category">Category</label>
             <select ref={(element) => { fieldRefs.current.category = element; }} id="category" value={data.category} onChange={(event) => update({ category: event.target.value })}><option value="">Choose a category</option>{blogCategories.filter((category) => category !== "All").map((category) => <option key={category}>{category}</option>)}</select>
             {errors.category && <p className={styles.fieldError} aria-live="polite">{errors.category}</p>}
             <label className={styles.fieldLabel} htmlFor="tags">Tags</label>
             <input id="tags" value={tagInput} onChange={(event) => setTagInput(event.target.value)} onKeyDown={addTag} placeholder="Type a tag and press Enter" />
             <div className={styles.tags}>{data.tags.map((tag) => <span key={tag}>{tag}<button type="button" onClick={() => update({ tags: data.tags.filter((item) => item !== tag) })} aria-label={`Remove ${tag}`}>×</button></span>)}</div>
-            <label className={styles.fieldLabel} htmlFor="author">Author name</label>
-            <input id="author" value={data.authorName} onChange={(event) => update({ authorName: event.target.value })} placeholder="Your name" />
-            <label className={styles.fieldLabel} htmlFor="publish-date">Publish date</label>
-            <input id="publish-date" type="date" value={data.publishDate} onChange={(event) => update({ publishDate: event.target.value })} />
+            {data.authorName && <p className={styles.author}>Posting as <strong>{data.authorName}</strong></p>}
           </div>
           <div className={styles.publishCard}>
-            <p className={styles.savedText} role="status" aria-live="polite">{statusMessage}</p>
-            {publishedPost && <p className={styles.successMessage} role="status" aria-live="polite">Your post is live. <Link href={`/blog/${publishedPost.slug}`}>View post</Link></p>}
-            <button className={styles.publishButton} type="button" onClick={handleSave} disabled={isSaving}>{isSaving ? "Submitting..." : "Submit for approval"}</button>
+            <p>PetSphere reviews each post before it appears on the blog.</p>
+            <button className={styles.publishButton} type="button" onClick={handleSave} disabled={isSaving}><Send size={16} />{isSaving ? "Submitting..." : "Submit for approval"}</button>
           </div>
         </aside>
       </div>

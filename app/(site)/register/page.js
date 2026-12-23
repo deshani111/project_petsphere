@@ -123,24 +123,26 @@ export default function RegisterPage() {
       <div className={styles.glowTwo} aria-hidden="true" />
       <section className={styles.panelWrap}>
         <aside className={styles.infoPanel}>
+          <Image
+            src="/register-dog-care-pexels.webp"
+            alt="A woman holding her golden retriever at home"
+            className={styles.registerImage}
+            fill
+            priority
+            sizes="(max-width: 767px) 0px, 45vw"
+          />
+          <div className={styles.imageOverlay} />
           <div className={styles.infoCopy}>
-            <p className={styles.eyebrow}>PetSphere</p>
-            <h1>Your pet&apos;s <span>happy place.</span></h1>
+            <p className={styles.eyebrow}>PetSphere care</p>
+            <h1>Better care. Happier pets.</h1>
           </div>
-
-          <div className={styles.imageFrame}>
-            <Image
-              src="/register-dog-care-pexels.webp"
-              alt="A woman holding her golden retriever at home"
-              fill
-              priority
-              sizes="(max-width: 850px) 100vw, 44vw"
-            />
-          </div>
-
         </aside>
 
         <section className={styles.formPanel}>
+          <div className={styles.brand}>
+            <Image src="/petsphere-mark.svg" alt="" width={25} height={25} />
+            <span>PetSphere</span>
+          </div>
           <div className={styles.formHeading}>
             <h2>Create your account</h2>
           </div>

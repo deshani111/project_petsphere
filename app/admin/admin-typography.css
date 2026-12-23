@@ -1,4 +1,4 @@
-
+﻿
 .admin-shell {
   --admin-font-family: var(--ps-font-sans);
   --admin-page-title-size: var(--ps-text-xl);
@@ -17,7 +17,7 @@
   line-height: var(--admin-line-height);
 }
 
-.admin-shell .admin-page-content :where(h1, h2, h3, h4, h5, h6, p, small, label, th, td, button, input, select, textarea):not(.admin-dashboard *) {
+.admin-shell .admin-page-content :where(p, small, label, th, td, button, input, select, textarea):not(.admin-dashboard *) {
   font-family: inherit;
 }
 
@@ -60,4 +60,47 @@
 .admin-shell .admin-page-content :where(button):not(.admin-dashboard *) {
   font-size: var(--admin-body-size) !important;
   font-weight: 700 !important;
+}
+
+body.marketplace-modal-open .admin-shell .sidebar {
+  filter: blur(5px);
+  transition: filter 160ms ease;
+}
+
+/* Use the rounded action-button shape consistently across admin pages. */
+.admin-shell .admin-page-content button {
+  border-radius: 16px;
+}
+
+.admin-shell {
+  --admin-radius-button: 14px;
+  --admin-radius-small: 10px;
+  --admin-radius-input: 12px;
+  --admin-radius-card: 16px;
+  --admin-radius-modal: 20px;
+  --admin-radius-badge: 999px;
+}
+
+.admin-shell .admin-page-content button:not(.admin-dashboard *):not(:has(svg:only-child)) {
+  border-radius: var(--admin-radius-button);
+}
+
+.admin-shell .admin-page-content button:has(svg:only-child):not(.admin-dashboard *) {
+  border-radius: var(--admin-radius-small);
+}
+
+.admin-shell .admin-page-content :where(input, select, textarea):not([type="checkbox"]):not([type="radio"]) {
+  border-radius: var(--admin-radius-input);
+}
+
+.admin-shell .admin-page-content :where([role="dialog"], dialog, .modal, [class*="Modal"], [class*="modal"]) {
+  border-radius: var(--admin-radius-modal);
+}
+
+.admin-shell .admin-page-content :where([class*="badge" i], [class*="status" i], [class*="pill" i]) {
+  border-radius: var(--admin-radius-badge);
+}
+
+.admin-shell .admin-page-content :where([class*="card" i], [class*="panel" i], [class*="surface" i]) {
+  border-radius: var(--admin-radius-card);
 }

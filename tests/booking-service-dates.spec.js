@@ -143,7 +143,7 @@ test("session services have one date and show one session rate", async ({ page }
 
   await page.goto(`/design-preview/booking-form/dates?draftId=${id}`);
   const summary = page.locator("aside.booking-summary");
-  await expect(page.getByLabel("Session date")).toHaveValue("2027-12-05");
+  await expect(page.getByRole("button", { name: /Session date: (December 5|5 December),? 2027/ })).toBeVisible();
   await expect(page.getByLabel("Start date")).toHaveCount(0);
   await expect(page.getByLabel("End date")).toHaveCount(0);
   await expect(summary.getByText("Dog Walking · one session")).toBeVisible();

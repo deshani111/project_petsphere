@@ -20,5 +20,6 @@ export function FileIcon(props: IconProps) { return <IconBase {...props}><path d
 export function UserIcon(props: IconProps) { return <IconBase {...props}><circle cx="12" cy="8" r="3" /><path d="M5 21c.7-4 3.1-6 7-6s6.3 2 7 6" /></IconBase>; }
 export function BellIcon(props: IconProps) { return <IconBase {...props}><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" /></IconBase>; }
 export function ClockIcon(props: IconProps) { return <IconBase {...props}><circle cx="12" cy="12" r="8" /><path d="M12 8v4l2.5 2" /></IconBase>; }
+export function StarIcon(props: IconProps) { return <IconBase {...props}><path d="m12 3 2.7 5.5 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9L12 3Z" /></IconBase>; }
 export function FilterIcon(props: IconProps) { return <IconBase {...props}><path d="M4 5h16M7 12h10M10 19h4" /></IconBase>; }
 export function LogOutIcon(props: IconProps) { return <IconBase {...props}><path d="M10 5H5v14h5M14 8l4 4-4 4M18 12H9" /></IconBase>; }

@@ -151,7 +151,6 @@ export default function PendingAdApprovals() {
           </Link>
           <div className={styles.headerCopy}>
             <h1>Pending ad approvals</h1>
-            <p>Review new pet listings before they appear in the marketplace.</p>
           </div>
         </div>
       </header>
@@ -160,13 +159,15 @@ export default function PendingAdApprovals() {
 
       <section className={styles.workspace} aria-label="Pending advertisements">
         <div className={styles.controlBar}>
-          <label className={styles.searchField}>
-            <Search size={17} aria-hidden="true" />
-            <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search a pet, seller, or breed" />
-            {search && <button type="button" aria-label="Clear search" onClick={() => setSearch("")}><X size={14} /></button>}
-          </label>
+          <div className={styles.searchGroup}>
+            <label className={styles.searchField}>
+              <input aria-label="Search pending ads" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search" />
+              {search && <button type="button" aria-label="Clear search" onClick={() => setSearch("")}><X size={14} /></button>}
+            </label>
+            <button className={styles.searchButton} type="button" aria-label="Search pending ads" title="Search"><Search size={18} aria-hidden="true" /></button>
+          </div>
           <div className={styles.controlActions}>
-            <AdminSelect value={sort} options={sortOptions} onValueChange={setSort} ariaLabel="Sort pending ads" prefix="Sort by" compact />
+             <AdminSelect value={sort} options={sortOptions} onValueChange={setSort} ariaLabel="Sort pending ads" prefix="Sort by" compact variant="marketplaceSort" />
             {filtersActive && <button className={styles.resetButton} type="button" onClick={() => { setSearch(""); setSort("oldest"); }}>Reset filters</button>}
           </div>
         </div>

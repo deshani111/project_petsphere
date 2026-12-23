@@ -1,0 +1,3 @@
+ALTER TABLE sitter_earning
+  ADD COLUMN IF NOT EXISTS released_at TIMESTAMP(6),
+  ADD COLUMN IF NOT EXISTS released_by BIGINT;

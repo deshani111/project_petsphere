@@ -126,6 +126,138 @@
   flex: 0 0 auto;
 }
 
+.reference {
+  min-width: 0;
+}
+
+.reference .trigger {
+  min-height: 46px;
+  border-color: #ead4d1;
+  border-radius: 16px;
+  padding: 0 16px;
+  background: #fff;
+  color: #191919;
+  font-size: 16px;
+  font-weight: 400;
+  box-shadow: 0 3px 8px rgb(100 55 52 / 8%);
+}
+
+.reference .trigger:hover,
+.reference .trigger[aria-expanded="true"] {
+  border-color: #d9b7b4;
+  background: #fff;
+  box-shadow: 0 0 0 3px rgb(173 63 66 / 10%);
+}
+
+.reference .trigger svg {
+  color: #777;
+}
+
+.reference .menu {
+  top: calc(100% + 6px);
+  gap: 0;
+  padding: 0;
+  border-color: #ead4d1;
+  border-radius: 16px;
+  box-shadow: 0 14px 28px rgb(61 37 36 / 14%);
+}
+
+.reference .option {
+  min-height: 40px;
+  border-radius: 0;
+  padding: 0 16px;
+  color: #544746;
+  font-size: 16px;
+  font-weight: 400;
+}
+
+.reference .option:hover,
+.reference .option:focus-visible,
+.reference .option[aria-selected="true"] {
+  background: #fff1ef;
+  color: #ad3f42;
+}
+
+.reference .option[aria-selected="true"] {
+  font-weight: 700;
+}
+
+.reference .option svg {
+  display: none;
+}
+
+.bookingDate {
+  min-width: 118px;
+}
+
+.bookingDate .trigger {
+  min-height: 42px;
+  border-color: #ead4d1;
+  border-radius: 10px;
+  padding: 0 11px;
+  background: #fff;
+  color: #514544;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.bookingDate .trigger:hover,
+.bookingDate .trigger[aria-expanded="true"] {
+  border-color: #d9b7b4;
+  background: #fff8f7;
+  box-shadow: 0 0 0 3px rgb(173 63 66 / 9%);
+}
+
+.bookingDate .menu {
+  top: calc(100% + 5px);
+  gap: 0;
+  padding: 0;
+  border-color: #ead4d1;
+  border-radius: 10px;
+  box-shadow: 0 12px 24px rgb(61 37 36 / 14%);
+}
+
+.bookingDate .option {
+  min-height: 34px;
+  border-radius: 0;
+  padding: 0 10px;
+  color: #544746;
+  font-size: 12px;
+}
+
+.bookingDate .option:hover,
+.bookingDate .option:focus-visible,
+.bookingDate .option[aria-selected="true"] {
+  background: #fff1ef;
+  color: #ad3f42;
+}
+
+.bookingDate .option[aria-selected="true"] {
+  font-weight: 700;
+}
+
+.bookingDate .option svg {
+  display: none;
+}
+
+.marketplaceSort .trigger {
+  min-height: 46px;
+  border-color: #ead4d1;
+  border-radius: 14px;
+  padding: 0 14px;
+  background: #fff8f7;
+  color: #5d4b4a;
+  font-size: 12px;
+  font-weight: 700;
+  box-shadow: 0 4px 10px rgb(100 55 52 / 6%);
+}
+
+.marketplaceSort .trigger:hover,
+.marketplaceSort .trigger[aria-expanded="true"] {
+  border-color: #d9b7b4;
+  background: #fae7e5;
+}
+
 @media (max-width: 420px) {
   .compact {
     width: 100%;

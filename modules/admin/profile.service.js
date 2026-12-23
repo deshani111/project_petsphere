@@ -37,23 +37,6 @@ function formatName(user) {
   return `${user?.firstName || ""} ${user?.lastName || ""}`.trim() || user?.fullName || "Sarah Jenkins";
 }
 
-function splitFullName(fullName) {
-  const trimmed = String(fullName || "").trim().replace(/\s+/g, " ");
-  const parts = trimmed.split(" ").filter(Boolean);
-  if (!parts.length) {
-    return { firstName: "", lastName: "" };
-  }
-
-  return {
-    firstName: parts[0],
-    lastName: parts.slice(1).join(" ") || parts[0],
-  };
-}
-
-function normalizeEmail(email) {
-  return String(email || "").trim().toLowerCase();
-}
-
 async function loadAdminUser(account) {
   if (!account?.id) {
     return null;
@@ -71,7 +54,8 @@ async function loadAdminUser(account) {
       email: true,
       role: true,
       is_verified: true,
-      updated_at: true,
+      emailVerified: true,
+      account_status: true,
       created_at: true,
       admin: {
         select: {
@@ -83,7 +67,7 @@ async function loadAdminUser(account) {
 }
 
 async function loadRecentActivities() {
-  const [latestUser, latestBooking, latestReview, pendingBookCount, pendingPaymentCount] = await Promise.all([
+  const [latestUser, latestBooking, latestReview] = await Promise.all([
     prisma.users.findFirst({
       where: { role: { not: "admin" } },
       orderBy: { created_at: "desc" },
@@ -102,10 +86,11 @@ async function loadRecentActivities() {
         pet: { select: { pet_name: true } },
       },
     }),
-    prisma.review.findFirst({
-      orderBy: { review_date: "desc" },
+    prisma.review_entry.findFirst({
+      where: { status: "PUBLISHED", direction: "OWNER_TO_SITTER" },
+      orderBy: { published_at: "desc" },
       include: {
-        pet_sitter: {
+      pet_sitter: {
           include: {
             users: {
               select: {
@@ -118,8 +103,6 @@ async function loadRecentActivities() {
         },
       },
     }),
-    prisma.booking.count({ where: { status: "pending" } }),
-    prisma.payment.count({ where: { status: "pending" } }),
   ]);
 
   const activities = [];
@@ -155,26 +138,30 @@ async function loadRecentActivities() {
 
     activities.push({
       tone: "alert",
-      title: "Moderated recent feedback",
-      detail: `Received a ${latestReview.rating}/5 review for ${sitterName}.`,
-      time: formatRelativeTime(latestReview.review_date),
+      title: "Published review activity",
+      detail: `A verified ${latestReview.overall_rating}/5 review was published for ${sitterName}.`,
+      time: formatRelativeTime(latestReview.published_at),
     });
   }
 
-  return {
-    pendingAudits: pendingBookCount + pendingPaymentCount,
-    activities,
-  };
+  return activities;
 }
 
 export async function getAdminProfileData(account) {
   const adminUser = await loadAdminUser(account);
-  const [totalBookings, totalReviews, totalPayments, recent] = await Promise.all([
+  const results = await Promise.allSettled([
     prisma.booking.count(),
-    prisma.review.count(),
+    prisma.review_entry.count(),
     prisma.payment.count(),
     loadRecentActivities(),
+    prisma.booking.count({ where: { status: "pending" } }),
+    prisma.payment.count({ where: { status: "pending" } }),
   ]);
+  const [totalBookings, totalReviews, totalPayments, activities, pendingBookings, pendingPayments] =
+    results.map((result) => result.status === "fulfilled" ? result.value : null);
+  const available = results.filter((result) => result.status === "fulfilled").length;
+  const pendingAudits = pendingBookings === null || pendingPayments === null
+    ? null : pendingBookings + pendingPayments;
 
   const fullName = formatName({
     firstName: adminUser?.first_name || account?.firstName,
@@ -196,10 +183,12 @@ export async function getAdminProfileData(account) {
       staffId: `#PS-${staffSeed}-${initialsValue}`,
       initials: initialsValue,
       avatarTone: "admin",
-      lastLogin: adminUser?.updated_at ? formatRelativeTime(adminUser.updated_at) : "Recently",
+      lastLogin: account?.loginAt ?? null,
+      accountStatus: adminUser?.account_status ?? "Unknown",
+      emailVerified: adminUser?.emailVerified ?? null,
       location,
       locationLabel: location,
-      badges: ["SUPER ADMIN", "VERIFIED"],
+      badges: adminUser?.emailVerified ? ["ADMIN", "VERIFIED"] : ["ADMIN"],
       isVerified: Boolean(adminUser?.is_verified ?? account?.isVerified),
       userId: adminUser?.user_id?.toString() || account?.id || "",
     },
@@ -213,51 +202,17 @@ export async function getAdminProfileData(account) {
       createdAt: adminUser?.created_at || account?.createdAt || null,
     },
     platformStatus: {
-      systemLabel: "All systems operational",
-      pendingAudits: recent.pendingAudits,
-      pendingLabel: `${recent.pendingAudits} reports to review`,
+      systemLabel: available === results.length ? "Available" : available ? "Partially available" : "Unavailable",
+      pendingBookings,
+      pendingPayments,
+      pendingAudits,
+      pendingLabel: pendingAudits === null ? "Unavailable" : `${pendingAudits} pending bookings and payments`,
       totalBookings,
       totalReviews,
       totalPayments,
     },
-    activities: recent.activities,
+    activities: activities ?? [],
   };
-}
-
-export async function updateAdminProfile(account, input = {}) {
-  const adminUser = await loadAdminUser(account);
-
-  if (!adminUser?.admin) {
-    throw new Error("Admin profile could not be located.");
-  }
-
-  const fullName = String(input.fullName || "").trim().replace(/\s+/g, " ");
-  const normalizedEmail = normalizeEmail(input.email || adminUser.email);
-
-  if (!fullName) {
-    throw new Error("Full name is required.");
-  }
-
-  if (normalizedEmail !== normalizeEmail(adminUser.email)) {
-    throw new Error("Email changes are not supported for this profile.");
-  }
-
-  const { firstName, lastName } = splitFullName(fullName);
-
-  await prisma.users.update({
-    where: { user_id: adminUser.user_id },
-    data: {
-      first_name: firstName,
-      last_name: lastName,
-      updated_at: new Date(),
-    },
-  });
-
-  return getAdminProfileData({
-    ...account,
-    fullName,
-    email: adminUser.email,
-  });
 }
 
 function passwordPolicySatisfied(value) {

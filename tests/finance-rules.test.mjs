@@ -1,15 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { commissionBps, splitCents, adjustmentCents, disputeDays, disputeWindowOpen, payoutEligible, refundWithinBalance } from '../modules/finance/finance-rules.mjs';
+import { commissionBps, splitCents, adjustmentCents, disputeDays, disputeWindowOpen, payoutEligible, releaseBlockReason, refundWithinBalance } from '../modules/finance/finance-rules.mjs';
 
 test('commission is configured in basis points with a safe default', () => {
-  assert.equal(commissionBps(undefined), 1000);
+  assert.equal(commissionBps(undefined), 500);
   assert.equal(commissionBps('1250'), 1250);
   assert.throws(() => commissionBps('10001'));
   assert.throws(() => commissionBps('1.2'));
 });
 
 test('earnings split preserves every cent', () => {
+  assert.deepEqual(splitCents(500_000, 500), { commission: 25_000, sitter: 475_000 });
   assert.deepEqual(splitCents(1_000_000, 1000), { commission: 100_000, sitter: 900_000 });
   assert.deepEqual(splitCents(101, 1000), { commission: 10, sitter: 91 });
   assert.equal(splitCents(101, 1000).commission + splitCents(101, 1000).sitter, 101);
@@ -43,6 +44,25 @@ test('payout requires an available matching balance without disputes or refunds'
   assert.equal(payoutEligible({ ...eligible, openDisputes: 1 }), false);
   assert.equal(payoutEligible({ ...eligible, pendingRefunds: 1 }), false);
   assert.equal(payoutEligible({ ...eligible, balanceCents: 67500 }), false);
+});
+
+test('fund release requires completed, verified and undisputed earnings and rejects duplicates', () => {
+  const eligible = {
+    bookingStatus: 'completed',
+    completedAt: new Date(),
+    paymentStatus: 'completed',
+    verifiedAt: new Date(),
+    earningStatus: 'PENDING',
+    activeDisputes: 0,
+    pendingRefunds: 0,
+  };
+  assert.equal(releaseBlockReason(eligible), null);
+  assert.match(releaseBlockReason({ ...eligible, bookingStatus: 'in_progress' }), /completed/);
+  assert.match(releaseBlockReason({ ...eligible, verifiedAt: null }), /verified/);
+  assert.match(releaseBlockReason({ ...eligible, paymentStatus: 'chargeback' }), /chargeback/);
+  assert.match(releaseBlockReason({ ...eligible, activeDisputes: 1 }), /dispute/);
+  assert.match(releaseBlockReason({ ...eligible, pendingRefunds: 1 }), /refund/);
+  assert.match(releaseBlockReason({ ...eligible, earningStatus: 'AVAILABLE' }), /already been released/);
 });
 
 test('refund approval respects earlier completed and pending refunds', () => {

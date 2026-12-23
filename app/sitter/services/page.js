@@ -256,9 +256,6 @@ export default function MyServicesPage() {
                 {selectedCount} {selectedCount === 1 ? "service" : "services"} active
               </span>
             </div>
-            <p className={styles.headerSubtitle}>
-              Activate your services and set a daily or per-session rate.
-            </p>
           </div>
 
           <div className={styles.headerActions}>

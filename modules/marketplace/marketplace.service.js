@@ -1,10 +1,12 @@
 import { prisma } from "../../lib/prisma";
+import { revalidateTag, unstable_cache } from "next/cache";
 
 export const AD_STATUSES = ["pending", "approved", "rejected"];
 
 const LOCATION_MARKER = "\n\nLocation: ";
 const PET_DETAILS_MARKER = "\n\nPet details:\n";
 const SENSITIVE_AD_FIELDS = ["images", "petType", "petName", "description"];
+const PUBLIC_MARKETPLACE_TAG = "petsphere-public-marketplace";
 
 const publicAdSelect = {
   ad_id: true,
@@ -17,6 +19,8 @@ const publicAdSelect = {
   photo_url: true,
   photos: { orderBy: { sort_order: "asc" }, select: { photo_url: true } },
   created_date: true,
+  pet_owner: { select: { users: { select: { first_name: true, last_name: true } } } },
+  pet_sitter: { select: { users: { select: { first_name: true, last_name: true } } } },
 };
 
 const listingSelect = {
@@ -132,6 +136,7 @@ function formatImages(ad) {
 
 export function serializePublicListing(ad) {
   const details = splitListingDescription(ad.description);
+  const sellerUser = ad.pet_owner?.users ?? ad.pet_sitter?.users;
   return {
     id: ad.ad_id.toString(),
     title: ad.title,
@@ -145,7 +150,27 @@ export function serializePublicListing(ad) {
     image: ad.photo_url,
     images: formatImages(ad),
     createdAt: ad.created_date,
+    status: "approved",
+    sellerName: sellerUser ? [sellerUser.first_name, sellerUser.last_name].filter(Boolean).join(" ") : null,
+    sellerVerified: null,
   };
+}
+
+const getCachedPublicMarketplaceSnapshot = unstable_cache(async () => {
+  const [count, advertisements] = await Promise.all([
+    prisma.advertisement.count({ where: { status: "approved" } }),
+    prisma.advertisement.findMany({
+      where: { status: "approved" },
+      orderBy: { created_date: "desc" },
+      take: 60,
+      select: publicAdSelect,
+    }),
+  ]);
+  return { count, listings: advertisements.map(serializePublicListing) };
+}, ["petsphere-public-marketplace-v1"], { tags: [PUBLIC_MARKETPLACE_TAG], revalidate: 60 });
+
+function invalidatePublicMarketplace() {
+  revalidateTag(PUBLIC_MARKETPLACE_TAG, { expire: 0 });
 }
 
 export function serializeSellerListing(ad) {
@@ -194,10 +219,12 @@ export function serializeAdminListing(ad, includePetDetails = false) {
 
 export function serializeListingDetail(ad, includeOwner = true) {
   const seller = ad.pet_owner?.users || ad.pet_sitter?.users;
+  const parsed = splitListingDescription(ad.description);
   return {
     id: ad.ad_id.toString(),
     title: ad.title,
-    description: ad.description,
+    description: parsed.description,
+    location: parsed.location,
     price: ad.price?.toString() ?? null,
     image: ad.photo_url,
     status: ad.status,
@@ -260,17 +287,15 @@ export function validateNewListing(input) {
 }
 
 export async function getPublicListings() {
-  const advertisements = await prisma.advertisement.findMany({
-    where: { status: "approved" },
-    orderBy: { created_date: "desc" },
-    take: 60,
-    select: publicAdSelect,
-  });
-  return advertisements.map(serializePublicListing);
+  return (await getPublicMarketplaceSnapshot()).listings;
 }
 
 export async function getPublicListingCount() {
-  return prisma.advertisement.count({ where: { status: "approved" } });
+  return (await getPublicMarketplaceSnapshot()).count;
+}
+
+export async function getPublicMarketplaceSnapshot() {
+  return getCachedPublicMarketplaceSnapshot();
 }
 
 export async function getListingById(id, { includeUnpublished = false } = {}) {
@@ -307,6 +332,7 @@ export async function deleteSellerListing(id, seller) {
     where: { ad_id: adId, ...sellerWhere(seller) },
   });
 
+  if (result.count === 1) invalidatePublicMarketplace();
   return result.count === 1;
 }
 
@@ -428,6 +454,7 @@ export async function updateSellerListing(id, seller, body) {
     },
     select: { ad_id: true, title: true, description: true, price: true, photo_url: true, status: true, rejection_reason: true, created_date: true },
   });
+  if (existing.status === "approved" || updated.status === "approved") invalidatePublicMarketplace();
   return {
     message: requiresReview ? "Your changes were submitted for review." : "Your ad was updated.",
     ad: {
@@ -481,6 +508,7 @@ export async function moderateListing(id, adminId, decision, reason = "") {
     },
   });
   if (result.count !== 1) return { error: "Ad was not found or was already reviewed.", status: 404 };
+  invalidatePublicMarketplace();
   return { status: nextStatus };
 }
 

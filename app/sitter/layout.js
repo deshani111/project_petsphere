@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import Link from "next/link";
 import { BookingNotifications } from "../../components/bookings/booking-notifications";
@@ -47,7 +47,7 @@ export default function SitterLayout({ children }) {
   }
 
   const name = profile?.fullName || "Your account";
-  return <div className={styles.shell}><Sidebar /><div className={styles.main}><header className={styles.header}>
+  return <div className={styles.shell + " sitter-radius-scope"}><Sidebar /><div className={styles.main}><header className={styles.header}>
     <BookingNotifications role="sitter" />
     <div className={styles.accountMenu} ref={menuRef}><button className={styles.user} type="button" onClick={() => setMenuOpen((open) => !open)} aria-expanded={menuOpen} aria-haspopup="menu"><span className={styles.avatar}>{profile?.profileImage ? <img src={profile.profileImage} alt="" /> : initials(name)}</span><span>{name}</span><ChevronDown size={15} aria-hidden="true" /></button>{menuOpen && <div className={styles.accountDropdown} role="menu"><Link href="/sitter/Profile" role="menuitem" onClick={() => setMenuOpen(false)}><UserRound size={15} />View profile</Link><Link href="/sitter/Profile/edit" role="menuitem" onClick={() => setMenuOpen(false)}><Settings size={15} />Account settings</Link><button type="button" role="menuitem" onClick={logout}><LogOut size={15} />Log out</button></div>}</div>
   </header><main>{children}</main></div></div>;

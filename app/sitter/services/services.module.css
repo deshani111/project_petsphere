@@ -521,18 +521,24 @@
 
 .cancelButton,
 .saveButton {
+  min-height: 44px;
+  padding-inline: 16px;
+  border-radius: 14px;
+  border-color: #ad3f42;
+  background: #ad3f42;
+  box-shadow: 0 3px 8px rgba(173,63,66,.16);
   display: inline-flex;
-  min-height: 41px;
+  min-height: 44px;
   align-items: center;
   justify-content: center;
   gap: 7px;
   padding: 0 16px;
-  border-radius: 10px;
+  border-radius: 14px;
   font: inherit;
   font-size: 12px;
   font-weight: 800;
   cursor: pointer;
-  transition: background 0.18s ease, border-color 0.18s ease;
+  transition: background-color 140ms ease,border-color 140ms ease,box-shadow 140ms ease,transform 140ms ease;
 }
 
 .cancelButton {
@@ -547,14 +553,18 @@
 }
 
 .saveButton {
-  border: 1px solid #a13d3f;
-  background: #a13d3f;
+  border: 1px solid #ad3f42;
+  background: #ad3f42;
   color: #fff;
-  box-shadow: 0 8px 18px rgba(161, 61, 63, 0.18);
+  box-shadow: 0 3px 8px rgba(173,63,66,.16);
 }
 
 .saveButton:hover {
-  background: #8e3336;
+  transform: translateY(-1px);
+  border-color: #96383b;
+  background: #96383b;
+  box-shadow: 0 5px 12px rgba(173,63,66,.2);
+  background: #96383b;
 }
 
 .cancelButton:disabled,
@@ -653,4 +663,9 @@
   .spinner {
     animation: none;
   }
+}
+
+.headerTitle,
+.priceSummary strong {
+  font-family: var(--ps-font-display);
 }

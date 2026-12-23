@@ -220,19 +220,14 @@ export default function AdminNewArticlePage() {
 
   return (
     <section className={styles.page}>
-      <div className={styles.breadcrumbs}>
-        <Link href="/admin/blogs">Admin</Link>
-        <span>/</span>
-        <Link href="/admin/blogs">Blogs</Link>
-        <span>/</span>
-        <strong>New Article</strong>
-      </div>
-
       <header className={styles.header}>
         <Link href="/admin/blogs" className={styles.backButton} aria-label="Back to Blog Management">
           <Icon name="back" />
         </Link>
-        <h1>{blogId ? "Edit Article" : "Create New Article"}</h1>
+        <div className={styles.headerCopy}>
+          <h1>{blogId ? "Edit Article" : "Create New Article"}</h1>
+        </div>
+        <span className={styles.headerBadge}>{blogId ? "Article editor" : "New article"}</span>
       </header>
 
       {message && <div className={styles.notice} role="status">{message}</div>}
@@ -247,6 +242,7 @@ export default function AdminNewArticlePage() {
         }}
       >
         <section className={styles.card}>
+          <div className={styles.cardIntro}><span className={styles.sectionNumber}>01</span><div><h2>Article details</h2><p>Set the title and how readers will find this article.</p></div></div>
           <label className={styles.field}>
             <span>Article Title</span>
             <input
@@ -281,7 +277,7 @@ export default function AdminNewArticlePage() {
         </section>
 
         <section className={styles.uploadCard}>
-          <div className={styles.uploadHeader}>Featured Image</div>
+          <div className={styles.cardIntro}><span className={styles.sectionNumber}>03</span><div><h2>Featured image</h2><p>Choose an image that represents the article.</p></div></div>
           <div className={styles.uploadArea}>
             {featuredImage ? (
               <img src={featuredImage} alt={featuredImageName || "Featured preview"} />
@@ -307,9 +303,28 @@ export default function AdminNewArticlePage() {
               </button>
             </div>
           )}
+          <footer className={styles.actions}>
+            <button
+              type="button"
+              className={styles.saveDraft}
+              disabled={isSubmitting || loadingArticle}
+              onClick={() => { setStatus("draft"); submitArticle("draft"); }}
+            >
+              Save Draft
+            </button>
+            <button
+              type="button"
+              className={styles.publish}
+              disabled={isSubmitting || loadingArticle}
+              onClick={() => { setStatus("published"); submitArticle("published"); }}
+            >
+              Publish Article
+            </button>
+          </footer>
         </section>
 
         <section className={styles.editorCard}>
+          <div className={styles.cardIntro}><span className={styles.sectionNumber}>02</span><div><h2>Article content</h2><p>Write and format the body of your article.</p></div></div>
           <div className={styles.toolbar}>
             <button type="button" onClick={() => applyWrap("**")}><Icon name="bold" /></button>
             <button type="button" onClick={() => applyWrap("_")}><Icon name="italic" /></button>
@@ -326,24 +341,6 @@ export default function AdminNewArticlePage() {
           />
         </section>
 
-        <footer className={styles.actions}>
-          <button
-            type="button"
-            className={styles.saveDraft}
-            disabled={isSubmitting || loadingArticle}
-            onClick={() => { setStatus("draft"); submitArticle("draft"); }}
-          >
-            Save Draft
-          </button>
-          <button
-            type="button"
-            className={styles.publish}
-            disabled={isSubmitting || loadingArticle}
-            onClick={() => { setStatus("published"); submitArticle("published"); }}
-          >
-            Publish Article
-          </button>
-        </footer>
       </form>
     </section>
   );

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ChevronLeft, ChevronRight, CircleX, Clock3, Mail, MapPin, Pencil, Phone, Search, ShieldCheck, SlidersHorizontal, Trash2, UserPlus, UsersRound, X } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, CircleX, Clock3, Mail, MapPin, Pencil, Phone, Search, ShieldCheck, SlidersHorizontal, Trash2, UserPlus, UsersRound, X } from "lucide-react";
 import styles from "./page.module.css";
 
 const pageSize = 8;
@@ -13,6 +13,67 @@ const displayDate = (date) => {
     : new Intl.DateTimeFormat("en-US", { month: "short", day: "2-digit", year: "numeric" }).format(value);
 };
 const titleCase = (value) => value.charAt(0).toUpperCase() + value.slice(1);
+
+function FilterSelect({ label, value, options, onChange }) {
+  const [open, setOpen] = useState(false);
+  const containerRef = useRef(null);
+  const selected = options.find(([optionValue]) => optionValue === value) || options[0];
+
+  useEffect(() => {
+    const close = (event) => {
+      if (!containerRef.current?.contains(event.target)) setOpen(false);
+    };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, []);
+
+  function handleKeyDown(event) {
+    if (event.key === "Escape") {
+      setOpen(false);
+      return;
+    }
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      setOpen((current) => !current);
+    }
+  }
+
+  return (
+    <div className={styles.filterField} ref={containerRef}>
+      <span className={styles.filterLabel}>{label}</span>
+      <button
+        className={styles.filterSelectButton}
+        type="button"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => setOpen((current) => !current)}
+        onKeyDown={handleKeyDown}
+      >
+        <span>{selected[1]}</span>
+        <ChevronDown size={16} aria-hidden="true" />
+      </button>
+      {open && (
+        <div className={styles.filterOptions} role="listbox" aria-label={label}>
+          {options.map(([optionValue, optionLabel]) => (
+            <button
+              key={optionValue}
+              className={optionValue === value ? styles.filterOptionActive : styles.filterOption}
+              type="button"
+              role="option"
+              aria-selected={optionValue === value}
+              onClick={() => {
+                onChange(optionValue);
+                setOpen(false);
+              }}
+            >
+              {optionLabel}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export default function AdminUsersPage() {
   const [users, setUsers] = useState([]); const [total, setTotal] = useState(0); const [loading, setLoading] = useState(true); const [error, setError] = useState("");
@@ -146,7 +207,7 @@ export default function AdminUsersPage() {
   return (
     <section className={styles.usersPage}>
       <header className={styles.pageHeading}>
-        <div><h1>Users</h1><p>Manage PetSphere member accounts.</p></div>
+        <div><h1>Users</h1></div>
         <strong>{loading && !summary ? "Loading users" : `${total} ${total === 1 ? "user" : "users"}`}</strong>
       </header>
 
@@ -172,10 +233,9 @@ export default function AdminUsersPage() {
       <form className={styles.toolbar} onSubmit={performSearch}>
         <div className={styles.searchGroup}>
           <label className={styles.searchField}>
-            <Search size={17} aria-hidden="true" />
-            <input aria-label="Search users by name, email, or ID" value={draft} onChange={(event) => setDraft(event.target.value)} placeholder="Search by name, email, or ID..." />
+            <input aria-label="Search users by name, email, or ID" value={draft} onChange={(event) => setDraft(event.target.value)} placeholder="Search" />
           </label>
-          <button className={styles.primaryButton} type="submit"><Search size={15} aria-hidden="true" />Search</button>
+          <button className={styles.primaryButton} type="submit" aria-label="Search users" title="Search"><Search size={15} aria-hidden="true" /></button>
         </div>
         <div className={styles.toolbarActions}>
           <button className={styles.filterButton} type="button" aria-expanded={showFilters} onClick={() => setShowFilters((open) => !open)}><SlidersHorizontal size={15} aria-hidden="true" />{showFilters ? "Hide filters" : "Filter & Sort"}</button>
@@ -186,9 +246,9 @@ export default function AdminUsersPage() {
 
       {showFilters && (
         <div className={styles.filters}>
-          <label>Role<select value={role} onChange={(event) => { setLoading(true); setError(""); setPage(1); setRole(event.target.value); }}><option value="all">All</option><option value="pet_owner">Pet Owner</option><option value="sitter">Sitter</option></select></label>
-          <label>Status<select value={status} onChange={(event) => { setLoading(true); setError(""); setPage(1); setStatus(event.target.value); }}><option value="all">All</option><option value="active">Active</option><option value="pending">Pending</option><option value="suspended">Suspended</option></select></label>
-          <label>Sort<select value={sort} onChange={(event) => { setLoading(true); setError(""); setPage(1); setSort(event.target.value); }}><option value="joined">Joined date</option><option value="name">Name</option></select></label>
+          <FilterSelect label="Role" value={role} options={[["all", "All"], ["pet_owner", "Pet Owner"], ["sitter", "Sitter"]]} onChange={(value) => { setLoading(true); setError(""); setPage(1); setRole(value); }} />
+          <FilterSelect label="Status" value={status} options={[["all", "All"], ["active", "Active"], ["pending", "Pending"], ["suspended", "Suspended"]]} onChange={(value) => { setLoading(true); setError(""); setPage(1); setStatus(value); }} />
+          <FilterSelect label="Sort" value={sort} options={[["joined", "Joined date"], ["name", "Name"]]} onChange={(value) => { setLoading(true); setError(""); setPage(1); setSort(value); }} />
           <button type="button" onClick={clearFilters}>Clear filters</button>
         </div>
       )}

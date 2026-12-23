@@ -9,7 +9,9 @@ test('financial APIs deny unauthenticated readers', async ({ request }) => {
 
 test('financial mutation APIs deny unauthenticated callers', async ({ request }) => {
   for (const [path, method, data] of [
-    ['/api/admin/payouts', 'post', { earningId: '1' }],
+    ['/api/admin/earnings/1/release', 'post', {}],
+    ['/api/sitter/finance/payouts', 'post', { amount: '1.00', bankAccountId: '1', idempotencyKey: '11111111-1111-4111-8111-111111111111' }],
+    ['/api/sitter/finance/bank-account', 'put', { accountHolderName: 'Test', bankName: 'Bank', branchName: 'Branch', accountNumber: '12345678' }],
     ['/api/admin/payouts/1', 'patch', { status: 'COMPLETED', bankReference: 'test', transferDate: '2026-12-05' }],
     ['/api/admin/earnings/1/charges', 'patch', { gatewayFee: '1.00' }],
     ['/api/admin/refunds', 'post', { paymentId: '1', amount: '1.00', reason: 'test' }],

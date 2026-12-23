@@ -100,8 +100,18 @@ test("owner/sitter booking APIs enforce ownership, persist multi-selection and s
  t.after(async()=>{hooks?.deregister();await prisma?.$disconnect();if(prisma)await server.stop();await db.close();delete globalThis.bookingTest;});
  await db.exec(readFileSync(new URL("./fixtures/booking-baseline.sql",import.meta.url),"utf8"));
  await db.exec(readFileSync(new URL("../prisma/migrations/20261021143000_add_user_account_status/migration.sql",import.meta.url),"utf8"));
+ await db.exec(readFileSync(new URL("../prisma/migrations/20261119090000_owner_profile_features/migration.sql",import.meta.url),"utf8"));
  await db.exec(readFileSync(new URL("../prisma/migrations/20261118090000_multi_service_bookings/migration.sql",import.meta.url),"utf8"));
  await db.exec(readFileSync(new URL("../prisma/migrations/20261120150000_payhere_sandbox/migration.sql",import.meta.url),"utf8"));
+ await db.exec(readFileSync(new URL("../prisma/migrations/20261205090000_sitter_finance/migration.sql",import.meta.url),"utf8"));
+ await db.exec(readFileSync(new URL("../prisma/migrations/20261205093000_payment_chargeback/migration.sql",import.meta.url),"utf8"));
+ await db.exec(readFileSync(new URL("../prisma/migrations/20261205094500_payout_retry/migration.sql",import.meta.url),"utf8"));
+ await db.exec(readFileSync(new URL("../prisma/migrations/20261205100000_nullable_gateway_charges/migration.sql",import.meta.url),"utf8"));
+ await db.exec(readFileSync(new URL("../prisma/migrations/20261208110000_finance_release_audit/migration.sql",import.meta.url),"utf8"));
+ await db.exec(readFileSync(new URL("../prisma/migrations/20261208120000_payout_allocation_and_bank_account/migration.sql",import.meta.url),"utf8"));
+ await db.exec(readFileSync(new URL("../prisma/migrations/20261212120000_review_system/migration.sql",import.meta.url),"utf8"));
+ await db.exec(readFileSync(new URL("../prisma/migrations/20261213100000_account_deletion_anonymization/migration.sql",import.meta.url),"utf8"));
+ await db.exec(readFileSync(new URL("../prisma/migrations/20261213110000_review_booking_event_outbox/migration.sql",import.meta.url),"utf8"));
  await db.exec("INSERT INTO users(user_id,first_name,last_name,email,password_hash,role) VALUES (10,'Owner','A','owner@test.invalid','unused','pet_owner'),(20,'Sitter','A','sitter@test.invalid','unused','pet_sitter'),(30,'Owner','B','other-owner@test.invalid','unused','pet_owner'),(40,'Sitter','B','other-sitter@test.invalid','unused','pet_sitter');"+
  "INSERT INTO pet_owner(owner_id,user_id) VALUES(1,10),(2,30);"+
  "INSERT INTO pet_sitter(sitter_id,user_id,is_verified,boarding_capacity) VALUES(1,20,true,2),(2,40,true,2);"+
@@ -114,10 +124,11 @@ test("owner/sitter booking APIs enforce ownership, persist multi-selection and s
  const source=(value)=>"data:text/javascript,"+encodeURIComponent(value);
  hooks=registerHooks({
   resolve(specifier,context,next){
-   if(specifier.endsWith("/lib/prisma"))return {url:source("export const prisma=globalThis.bookingTest.prisma;"),shortCircuit:true};
+   if(specifier.endsWith("/lib/prisma")||specifier.endsWith("/lib/prisma.js"))return {url:source("export const prisma=globalThis.bookingTest.prisma;"),shortCircuit:true};
    if(specifier.endsWith("/lib/session"))return {url:source("export const getCurrentSession=async()=>globalThis.bookingTest.scope.getStore()??null; export const getCurrentOwnerId=async()=>{const s=globalThis.bookingTest.scope.getStore();return s?.role==='pet_owner'?BigInt(s.ownerId):null;};"),shortCircuit:true};
    if(specifier.endsWith("/modules/sitter/sitter.service"))return {url:source("export const getCurrentSitter=async()=>{const s=globalThis.bookingTest.scope.getStore();return s?.role==='pet_sitter'?{sitter_id:BigInt(s.sitterId),user_id:BigInt(s.sub)}:null;};"),shortCircuit:true};
-   if(specifier.startsWith(".")&&!/\.[mc]?js$/.test(specifier)&&context.parentURL?.startsWith("file:")){
+   if(specifier.endsWith("/modules/admin/admin.service"))return {url:source("export const getCurrentAdmin=async()=>{const s=globalThis.bookingTest.scope.getStore();return s?.role==='admin'?{id:s.sub}:null;};"),shortCircuit:true};
+   if(specifier.startsWith(".")&&!/\.[mc]?js$/.test(specifier)&&context.parentURL?.startsWith("file:")&&!context.parentURL.includes("/node_modules/")){
     for(const extension of [".js",".ts"]){const path=new URL(specifier+extension,context.parentURL);if(existsSync(fileURLToPath(path)))return next(path.href,context);}
    }
    return next(specifier,context);
@@ -129,8 +140,18 @@ test("owner/sitter booking APIs enforce ownership, persist multi-selection and s
  });
  const create=await import("../app/api/bookings/route.ts"),drafts=await import("../app/api/bookings/drafts/route.js"),draftRoute=await import("../app/api/bookings/drafts/[id]/route.js"),
  quotes=await import("../app/api/bookings/quote/route.js"),decision=await import("../app/api/sitter/bookings/[id]/route.js"),ownerDetails=await import("../app/api/bookings/[id]/route.js"),
- service=await import("../modules/bookings/booking.service.js"),chat=await import("../app/api/bookings/[id]/messages/route.js");
- const owner={role:"pet_owner",sub:"10",ownerId:"1"},sitter={role:"pet_sitter",sub:"20",sitterId:"1"},otherOwner={role:"pet_owner",sub:"30",ownerId:"2"},otherSitter={role:"pet_sitter",sub:"40",sitterId:"2"};
+ service=await import("../modules/bookings/booking.service.js"),chat=await import("../app/api/bookings/[id]/messages/route.js"),
+ releaseRoute=await import("../app/api/admin/earnings/[id]/release/route.js"),
+ bankAccountRoute=await import("../app/api/sitter/finance/bank-account/route.js"),
+ payoutRequestRoute=await import("../app/api/sitter/finance/payouts/route.js"),
+ payoutUpdateRoute=await import("../app/api/admin/payouts/[id]/route.js"),
+ payoutRevealRoute=await import("../app/api/admin/payouts/[id]/bank-details/route.js"),
+ payoutReviewRoute=await import("../app/api/admin/payouts/[id]/review/route.js"),
+ sitterEarningsRoute=await import("../app/api/sitter/earnings/route.js"),
+ finance=await import("../modules/finance/finance.service.js"),
+ adminUsers=await import("../modules/admin/users.service.js"),
+ reviewSystem=await import("../modules/reviews/review-system.service.js");
+ const owner={role:"pet_owner",sub:"10",ownerId:"1"},sitter={role:"pet_sitter",sub:"20",sitterId:"1"},otherOwner={role:"pet_owner",sub:"30",ownerId:"2"},otherSitter={role:"pet_sitter",sub:"40",sitterId:"2"},admin={role:"admin",sub:"10"};
  const call=(user,fn,method="GET",body,params={},query="")=>scope.run(user,()=>fn(new Request("http://localhost/api/bookings"+query,{method,headers:{"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined}),{params:Promise.resolve(params)}));
  const ok=async(...args)=>{const res=await call(...args),data=await res.json();assert.ok(res.ok,JSON.stringify(data));return data;};
  async function prepare(data=fixtureDraft()){
@@ -244,7 +265,20 @@ test("owner/sitter booking APIs enforce ownership, persist multi-selection and s
  assert.equal(cancelled.status,"cancelled");assert.equal(cancelled.cancellationReason,"Owner requested a schedule change");assert.equal(cancelled.history.at(-1).status,"cancelled");assert.equal(cancelled.paymentSummary.canCheckout,false);
  assert.equal((await call(sitter,decision.PATCH,"PATCH",{status:"completed"},{id:bookingId})).status,409);
  assert.equal((await ok(sitter,decision.PATCH,"PATCH",{status:"in_progress"},{id:visit})).booking.status,"in_progress");
- assert.equal((await ok(sitter,decision.PATCH,"PATCH",{status:"completed"},{id:visit})).booking.status,"completed");
+ await prisma.$executeRawUnsafe("ALTER TABLE notification ADD CONSTRAINT test_review_completion_notification_failure CHECK (type <> 'review_available')");
+ try {
+  const completionDespiteReviewNotificationFailure=await ok(sitter,decision.PATCH,"PATCH",{status:"completed"},{id:visit});
+  assert.equal(completionDespiteReviewNotificationFailure.booking.status,"completed");
+  assert.equal(await prisma.notification.count({where:{dedupe_key:{startsWith:`review:available:${visit}:`}}}),0);
+  const queuedReviewEvent=await prisma.review_booking_event.findUnique({where:{booking_id:BigInt(visit)}});
+  assert.equal(queuedReviewEvent.status,"PENDING");assert.equal(queuedReviewEvent.attempts,1);assert.ok(queuedReviewEvent.last_error);
+ } finally {
+  await prisma.$executeRawUnsafe("ALTER TABLE notification DROP CONSTRAINT test_review_completion_notification_failure");
+ }
+ const retriedReviewEvents=await reviewSystem.processReviewBookingEvents(10);
+ assert.deepEqual(retriedReviewEvents,{scanned:1,processed:1,failed:0});
+ assert.equal((await prisma.review_booking_event.findUnique({where:{booking_id:BigInt(visit)}})).status,"PROCESSED");
+ assert.equal(await prisma.notification.count({where:{dedupe_key:{startsWith:`review:available:${visit}:`}}}),2);
  // Historical bookings have a real saved total but no invented service snapshot.
  const legacy=await prisma.booking.create({data:{owner_id:1n,pet_id:1n,status:"completed",total_amount:"789.10",notes:"Saved legacy care instructions"}});
  const older=(await ok(owner,ownerDetails.GET,"GET",undefined,{id:String(legacy.booking_id)})).booking;
@@ -301,12 +335,146 @@ test("owner/sitter booking APIs enforce ownership, persist multi-selection and s
  const sign=fields=>({...fields,md5sig:rules.md5(fields.merchant_id+fields.order_id+fields.payhere_amount+fields.payhere_currency+fields.status_code+rules.md5("test-only-secret"))});
  await assert.rejects(()=>gateway.notify({...callback,md5sig:"0".repeat(32)}));
  await assert.rejects(()=>gateway.notify(sign({...callback,payhere_amount:"1.00"})));
+ process.env.PLATFORM_COMMISSION_BPS="500";
  await gateway.notify(sign(callback));await gateway.notify(sign(callback));await gateway.notify(sign({...callback,status_code:"-2"}));
  const saved=await prisma.payment.findUnique({where:{gateway_order_id:callback.order_id}});assert.equal(saved.status,"completed");assert.ok(saved.verified_at);assert.ok(saved.invoice_number);
+ const savedEarning=await prisma.sitter_earning.findUnique({where:{payment_id:saved.payment_id}});
+ assert.equal(String(savedEarning.gross_amount),"100.25");assert.equal(String(savedEarning.commission_amount),"5.01");assert.equal(String(savedEarning.sitter_amount),"95.24");assert.equal(savedEarning.commission_bps,500);
  assert.equal(await prisma.payment.count({where:{gateway_order_id:callback.order_id}}),1);assert.equal(await prisma.notification.count({where:{type:"payment"}}),1);
  assert.equal((await prisma.booking.findUnique({where:{booking_id:payable.booking_id}})).status,"confirmed");
  await assert.rejects(()=>gateway.initiate(1n,billing));
- await gateway.notify(sign({...callback,status_code:"-3"}));assert.equal((await prisma.payment.findUnique({where:{payment_id:saved.payment_id}})).status,"refunded");
+ await gateway.notify(sign({...callback,status_code:"-3"}));assert.equal((await prisma.payment.findUnique({where:{payment_id:saved.payment_id}})).status,"chargeback");
+
+ const releaseBooking=await prisma.booking.create({data:{owner_id:1n,sitter_id:1n,pet_id:1n,status:"completed",completed_at:new Date(),total_amount:"5000.00"}});
+ const releasePayment=await prisma.payment.create({data:{booking_id:releaseBooking.booking_id,amount:"5000.00",status:"completed",currency:"LKR",verified_at:new Date(),gateway_payment_id:"release-test-payment",gateway_order_id:"release-chargeback-order"}});
+ const earning=await prisma.sitter_earning.create({data:{payment_id:releasePayment.payment_id,booking_id:releaseBooking.booking_id,sitter_id:1n,gross_amount:"5000.00",commission_bps:500,commission_amount:"250.00",sitter_amount:"4750.00",currency:"LKR"}});
+ const beforeRelease=await finance.sitterFinance(1n);
+ assert.equal(Number(beforeRelease.summary.pending),4750);
+ assert.equal(Number(beforeRelease.summary.available),0);
+ const adminBeforeRelease=await finance.adminFinance({sitterId:'1'});
+ assert.equal(Number(adminBeforeRelease.summary.ownerPayments)>=5000,true);
+ assert.equal(Number(adminBeforeRelease.summary.held)>=4750,true);
+ assert.ok(adminBeforeRelease.earnings.some(row=>row.earning_id===String(earning.earning_id)));
+ const crossOriginRelease=await scope.run(admin,()=>releaseRoute.POST(new Request('http://localhost/api/admin/earnings/'+earning.earning_id+'/release',{method:'POST',headers:{'content-type':'application/json',origin:'https://other.example'},body:'{}'}),{params:Promise.resolve({id:String(earning.earning_id)})}));
+ assert.equal(crossOriginRelease.status,403);
+ assert.equal((await call(owner,releaseRoute.POST,"POST",{}, {id:String(earning.earning_id)})).status,403);
+ const releaseAttempts=await Promise.all([
+  scope.run(admin,()=>releaseRoute.POST(new Request('http://localhost/api/admin/earnings/'+earning.earning_id+'/release',{method:'POST',headers:{'content-type':'application/json',origin:'http://localhost'},body:'{}'}),{params:Promise.resolve({id:String(earning.earning_id)})})),
+  call(admin,releaseRoute.POST,"POST",{}, {id:String(earning.earning_id)}),
+ ]);
+ assert.deepEqual(releaseAttempts.map(response=>response.status).sort(),[200,409]);
+ const released=await prisma.sitter_earning.findUnique({where:{earning_id:earning.earning_id}});
+ assert.equal(released.status,"AVAILABLE");assert.ok(released.released_at);assert.equal(released.released_by,10n);
+ const afterRelease=await finance.sitterFinance(1n);
+ assert.equal(Number(afterRelease.summary.pending),0);
+ assert.equal(Number(afterRelease.summary.available),4750);
+ assert.equal((await prisma.payment.findUnique({where:{payment_id:releasePayment.payment_id}})).status,"completed");
+ assert.equal(await prisma.finance_audit.count({where:{entity_type:"sitter_earning",entity_id:earning.earning_id,action:"SITTER_EARNINGS_RELEASED"}}),1);
+ process.env.BANK_ACCOUNT_ENCRYPTION_KEY=Buffer.alloc(32,7).toString("base64");
+ assert.equal((await ok(otherSitter,bankAccountRoute.GET)).bankAccount,null);
+ const bankAccount=(await ok(sitter,bankAccountRoute.PUT,"PUT",{accountHolderName:"Sitter A",bankName:"Test Bank",branchName:"Main",accountNumber:"12345678"})).bankAccount;
+ assert.equal(bankAccount.accountNumberMasked,"•••• 5678");
+ assert.equal(JSON.stringify(bankAccount).includes("12345678"),false);
+ const encryptedBankAccount=await prisma.sitter_bank_account.findUnique({where:{sitter_id:1n}});
+ assert.notEqual(encryptedBankAccount.account_number_ciphertext,"12345678");
+ const {decryptBankAccountNumber}=await import('../modules/finance/bank-account-crypto.mjs');
+ const originalTestBankKey=process.env.BANK_ACCOUNT_ENCRYPTION_KEY;
+ assert.equal(decryptBankAccountNumber(encryptedBankAccount.account_number_ciphertext),'12345678');
+ process.env.BANK_ACCOUNT_ENCRYPTION_KEY=Buffer.alloc(32,8).toString('base64');
+ assert.throws(()=>decryptBankAccountNumber(encryptedBankAccount.account_number_ciphertext));
+ process.env.BANK_ACCOUNT_ENCRYPTION_KEY=originalTestBankKey;
+ assert.equal(decryptBankAccountNumber(encryptedBankAccount.account_number_ciphertext),'12345678');
+ const firstPayoutKey="11111111-1111-4111-8111-111111111111";
+ const competingKey="55555555-5555-4555-8555-555555555555";
+ const payoutCompetition=await Promise.all([
+  call(sitter,payoutRequestRoute.POST,"POST",{amount:"3000.00",bankAccountId:bankAccount.bankAccountId,idempotencyKey:firstPayoutKey}),
+  call(sitter,payoutRequestRoute.POST,"POST",{amount:"3000.00",bankAccountId:bankAccount.bankAccountId,idempotencyKey:competingKey}),
+ ]);
+ assert.deepEqual(payoutCompetition.map(row=>row.status).sort(),[201,409],"distinct concurrent keys must not over-reserve");
+ const accepted=await payoutCompetition.find(row=>row.status===201).json();
+ const requestedPayout=accepted.payout;
+ const acceptedKey=(await prisma.sitter_payout.findUnique({where:{payout_id:BigInt(requestedPayout.payout_id)},select:{idempotency_key:true}})).idempotency_key;
+ assert.equal(await prisma.sitter_payout.count({where:{sitter_id:1n,status:'REQUESTED'}}),1);
+ const reservedAllocations=await prisma.sitter_payout_allocation.findMany({where:{payout_id:BigInt(requestedPayout.payout_id)}});
+ assert.equal(reservedAllocations.reduce((total,row)=>total+Number(row.amount),0),3000);
+ const afterRequest=await finance.sitterFinance(1n);
+ assert.equal(Number(afterRequest.summary.available),1750);
+ assert.equal(Number(afterRequest.summary.reserved),3000);
+ assert.equal(requestedPayout.amount,"3000");
+ assert.equal(requestedPayout.allocations.length,1);
+ const repeatedPayoutRequests=await Promise.all([
+  call(sitter,payoutRequestRoute.POST,"POST",{amount:"3000.00",bankAccountId:bankAccount.bankAccountId,idempotencyKey:acceptedKey}),
+  call(sitter,payoutRequestRoute.POST,"POST",{amount:"3000.00",bankAccountId:bankAccount.bankAccountId,idempotencyKey:acceptedKey}),
+ ]);
+ const repeatedPayouts=await Promise.all(repeatedPayoutRequests.map(async response=>{assert.equal(response.status,201);return (await response.json()).payout;}));
+ assert.deepEqual(repeatedPayouts.map(row=>row.payout_id),[requestedPayout.payout_id,requestedPayout.payout_id]);
+ assert.equal((await call(sitter,payoutRequestRoute.POST,"POST",{amount:"3100.00",bankAccountId:bankAccount.bankAccountId,idempotencyKey:acceptedKey})).status,409);
+ assert.equal(Number((await ok(sitter,sitterEarningsRoute.GET)).summary.available),1750);
+ const changedBank=(await ok(sitter,bankAccountRoute.PUT,"PUT",{accountHolderName:"Sitter A",bankName:"New Bank",branchName:"New Branch",accountNumber:"87654321"})).bankAccount;
+ assert.equal(changedBank.accountLast4,"4321");
+ const revealed=(await ok(admin,payoutRevealRoute.POST,"POST",{}, {id:requestedPayout.payout_id})).bankDetails;
+ assert.equal(revealed.accountNumber,"12345678","a payout must retain the bank details snapshotted at request time");
+ assert.equal(await prisma.finance_audit.count({where:{entity_type:"sitter_payout",entity_id:BigInt(requestedPayout.payout_id),action:"PAYOUT_BANK_DETAILS_REVEALED"}}),1);
+ assert.equal((await call(owner,payoutRevealRoute.POST,"POST",{}, {id:requestedPayout.payout_id})).status,403);
+ assert.equal((await ok(admin,payoutUpdateRoute.PATCH,"PATCH",{status:"REJECTED",notes:"Test rejection"}, {id:requestedPayout.payout_id})).payout.status,"REJECTED");
+ assert.equal(Number((await ok(sitter,sitterEarningsRoute.GET)).summary.available),4750,"rejection must restore the reserved balance");
+ const withinBalance=await Promise.all([
+  call(sitter,payoutRequestRoute.POST,"POST",{amount:"1000.00",bankAccountId:changedBank.bankAccountId,idempotencyKey:"66666666-6666-4666-8666-666666666666"}),
+  call(sitter,payoutRequestRoute.POST,"POST",{amount:"1000.00",bankAccountId:changedBank.bankAccountId,idempotencyKey:"77777777-7777-4777-8777-777777777777"}),
+ ]);
+ assert.deepEqual(withinBalance.map(row=>row.status),[201,201]);
+ const smallPayouts=await Promise.all(withinBalance.map(row=>row.json()));
+ assert.equal(Number((await finance.sitterFinance(1n)).summary.reserved),2000);
+ for (const row of smallPayouts) await ok(admin,payoutUpdateRoute.PATCH,"PATCH",{status:"REJECTED",notes:"Concurrent balance test"},{id:row.payout.payout_id});
+ assert.equal(Number((await finance.sitterFinance(1n)).summary.available),4750);
+ const paidPayout=(await ok(sitter,payoutRequestRoute.POST,"POST",{amount:"3000.00",bankAccountId:changedBank.bankAccountId,idempotencyKey:"22222222-2222-4222-8222-222222222222"})).payout;
+ await ok(admin,payoutUpdateRoute.PATCH,"PATCH",{status:"PROCESSING"}, {id:paidPayout.payout_id});
+ const bankTransferDate=new Date().toISOString().slice(0,10);
+ const completionAttempts=await Promise.all([
+  call(admin,payoutUpdateRoute.PATCH,"PATCH",{status:"COMPLETED",bankReference:"BANK-TEST-1",transferDate:bankTransferDate}, {id:paidPayout.payout_id}),
+  call(admin,payoutUpdateRoute.PATCH,"PATCH",{status:"COMPLETED",bankReference:"BANK-TEST-1",transferDate:bankTransferDate}, {id:paidPayout.payout_id}),
+ ]);
+ assert.deepEqual(completionAttempts.map(row=>row.status).sort(),[200,409]);
+ const afterTransfer=await finance.sitterFinance(1n);
+ assert.equal(Number(afterTransfer.summary.available),1750);
+ assert.equal(Number(afterTransfer.summary.reserved),0);
+ assert.equal(Number(afterTransfer.summary.paidOut),3000);
+ const adminAfterTransfer=await finance.adminFinance({sitterId:'1'});
+ assert.equal(Number(adminAfterTransfer.summary.available),Number(afterTransfer.summary.available));
+ assert.equal(Number(adminAfterTransfer.summary.reserved),Number(afterTransfer.summary.reserved));
+ assert.equal(Number(adminAfterTransfer.summary.completedPayouts),Number(afterTransfer.summary.paidOut));
+ assert.equal((await prisma.sitter_earning.findUnique({where:{earning_id:earning.earning_id}})).status,"AVAILABLE","a partial payout must not mark the earning fully paid");
+ const secondReleaseBooking=await prisma.booking.create({data:{owner_id:1n,sitter_id:1n,pet_id:1n,status:"completed",completed_at:new Date(),total_amount:"5000.00"}});
+ const secondReleasePayment=await prisma.payment.create({data:{booking_id:secondReleaseBooking.booking_id,amount:"5000.00",status:"completed",currency:"LKR",verified_at:new Date(),gateway_payment_id:"second-release-test-payment",gateway_order_id:"second-release-chargeback-order"}});
+ const secondEarning=await prisma.sitter_earning.create({data:{payment_id:secondReleasePayment.payment_id,booking_id:secondReleaseBooking.booking_id,sitter_id:1n,gross_amount:"5000.00",commission_bps:500,commission_amount:"250.00",sitter_amount:"4750.00",currency:"LKR"}});
+ await ok(admin,releaseRoute.POST,"POST",{}, {id:String(secondEarning.earning_id)});
+ const spanningPayout=(await ok(sitter,payoutRequestRoute.POST,"POST",{amount:"2000.00",bankAccountId:changedBank.bankAccountId,idempotencyKey:"33333333-3333-4333-8333-333333333333"})).payout;
+ assert.equal(spanningPayout.allocations.length,2);
+ assert.deepEqual(spanningPayout.allocations.map(item=>Number(item.amount)),[1750,250]);
+ const financeSummary=(await ok(sitter,sitterEarningsRoute.GET)).summary;
+ assert.equal(Number(financeSummary.reserved),2000);
+ assert.equal(Number(financeSummary.available),4500);
+ const refund=await finance.approveRefund(10n,{paymentId:String(releasePayment.payment_id),amount:"100.00",reason:"Payout reconciliation test"});
+ assert.equal((await prisma.sitter_payout.findUnique({where:{payout_id:BigInt(spanningPayout.payout_id)}})).status,"CANCELLED","a not-yet-processing request must be cancelled when its earning enters refund review");
+ assert.equal(Number((await ok(sitter,sitterEarningsRoute.GET)).summary.available),4750);
+ await finance.failRefund(10n,String(refund.refund_id),"PayHere refund was not sent");
+ const processingPayout=(await ok(sitter,payoutRequestRoute.POST,"POST",{amount:"4000.00",bankAccountId:changedBank.bankAccountId,idempotencyKey:"44444444-4444-4444-8444-444444444444"})).payout;
+ await ok(admin,payoutUpdateRoute.PATCH,"PATCH",{status:"PROCESSING"}, {id:processingPayout.payout_id});
+ const activeRefund=await finance.approveRefund(10n,{paymentId:String(releasePayment.payment_id),amount:"100.00",reason:"Flag active bank transfer"});
+ assert.equal((await prisma.sitter_payout.findUnique({where:{payout_id:BigInt(processingPayout.payout_id)}})).review_required,true);
+ assert.equal((await call(admin,payoutUpdateRoute.PATCH,"PATCH",{status:"COMPLETED",bankReference:"BANK-TEST-2",transferDate:bankTransferDate},{id:processingPayout.payout_id})).status,409);
+ await finance.failRefund(10n,String(activeRefund.refund_id),"PayHere refund was not sent");
+ await ok(admin,payoutReviewRoute.POST,"POST",{notes:"Refund failed and eligible balance was restored"},{id:processingPayout.payout_id});
+ const callbackChargeback={merchant_id:"test-merchant",order_id:"release-chargeback-order",payment_id:"release-test-payment",payhere_amount:"5000.00",payhere_currency:"LKR",status_code:"-3"};
+ await gateway.notify(sign(callbackChargeback));
+ assert.equal((await prisma.sitter_payout.findUnique({where:{payout_id:BigInt(processingPayout.payout_id)}})).review_required,true,"a chargeback must flag in-flight payouts");
+ assert.equal((await call(admin,payoutUpdateRoute.PATCH,"PATCH",{status:"COMPLETED",bankReference:"BANK-TEST-3",transferDate:bankTransferDate},{id:processingPayout.payout_id})).status,409);
+ assert.equal(Number((await finance.financeOverview()).payoutRecovery),3000,"completed transfers remain historical and surface as recovery liabilities after a chargeback");
+ const incompleteBooking=await prisma.booking.create({data:{owner_id:1n,sitter_id:1n,pet_id:1n,status:"in_progress",total_amount:"100.00"}});
+ const incompletePayment=await prisma.payment.create({data:{booking_id:incompleteBooking.booking_id,amount:"100.00",status:"completed",currency:"LKR",verified_at:new Date(),gateway_payment_id:"incomplete-release-test"}});
+ const incompleteEarning=await prisma.sitter_earning.create({data:{payment_id:incompletePayment.payment_id,booking_id:incompleteBooking.booking_id,sitter_id:1n,gross_amount:"100.00",commission_bps:500,commission_amount:"5.00",sitter_amount:"95.00",currency:"LKR"}});
+ assert.equal((await call(admin,releaseRoute.POST,"POST",{}, {id:String(incompleteEarning.earning_id)})).status,409);
+ assert.equal((await prisma.sitter_earning.findUnique({where:{earning_id:incompleteEarning.earning_id}})).status,"PENDING");
 
  // New requests use actual saved sitter acceptance rules, not client eligibility flags.
  await prisma.pet_sitter.update({where:{sitter_id:1n},data:{pet_preferences:JSON.stringify({species:["dog"],maxWeight:20})}});
@@ -340,5 +508,60 @@ test("owner/sitter booking APIs enforce ownership, persist multi-selection and s
  assert.equal((await call(owner,settings.PUT,"PUT",{species:["dog"]})).status,401);
  assert.equal((await call(sitter,settings.PUT,"PUT",{species:["dog"],minAge:10,maxAge:2})).status,400);
  assert.deepEqual((await ok(sitter,settings.PUT,"PUT",{species:["dog","cat"]})).policy.species,["dog","cat"]);
+
+ for (const target of [100, 1000, 5000]) {
+  const start=target===100?1:target===1000?101:1001;
+  await db.exec(`INSERT INTO booking(booking_id,owner_id,sitter_id,pet_id,status,completed_at,total_amount) SELECT 100000+n,1,1,1,'completed',NOW(),5000 FROM generate_series(${start},${target}) AS n;
+    INSERT INTO payment(payment_id,booking_id,amount,status,currency,verified_at,gateway_payment_id) SELECT 200000+n,100000+n,5000,'completed','LKR',NOW(),'benchmark-'||n FROM generate_series(${start},${target}) AS n;
+    INSERT INTO sitter_earning(payment_id,booking_id,sitter_id,gross_amount,commission_bps,commission_amount,sitter_amount,currency,status,released_at) SELECT 200000+n,100000+n,1,5000,500,250,4750,'LKR','AVAILABLE',NOW() FROM generate_series(${start},${target}) AS n;`);
+  const measure=async fn=>{const started=performance.now();const value=await fn();return {ms:Math.round(performance.now()-started),value};};
+  const sitterTiming=await measure(()=>finance.sitterFinance(1n));
+  const adminTiming=await measure(()=>finance.adminFinance({page:'1'}));
+  const olderTiming=await measure(()=>finance.adminFinance({page:String(Math.ceil(target/50))}));
+  const searchTiming=await measure(()=>finance.adminFinance({search:'benchmark-'+target,page:'1'}));
+  assert.ok(sitterTiming.value.summary.available>0);
+  assert.ok(adminTiming.value.pagination.counts.earnings>=target);
+  assert.ok(olderTiming.value.earnings.length>0);
+  assert.ok(searchTiming.value.earnings.some(row=>row.payment.gateway_payment_id==='benchmark-'+target));
+  const requestTiming=await measure(()=>finance.requestPayout(1n,20n,{amount:'1.00',bankAccountId:changedBank.bankAccountId,idempotencyKey:`${String(target).padStart(8,'0')}-0000-4000-8000-000000000001`}));
+  await finance.updatePayout(10n,requestTiming.value.payout_id,{status:'REJECTED',notes:'Disposable performance test'});
+  console.log(`finance performance ${target} earnings: sitter=${sitterTiming.ms}ms admin=${adminTiming.ms}ms olderPage=${olderTiming.ms}ms search=${searchTiming.ms}ms payout=${requestTiming.ms}ms`);
+ }
+
+ // Deleting an account anonymizes its identity while preserving valid published ratings.
+ const reviewBooking=await prisma.booking.findFirst({where:{owner_id:1n,sitter_id:1n,status:"completed"},select:{booking_id:true}});
+ assert.ok(reviewBooking,"fixture includes a completed owner/sitter booking");
+ const retainedReview=await prisma.review_entry.create({data:{booking_id:reviewBooking.booking_id,reviewer_user_id:10n,recipient_user_id:20n,sitter_id:1n,direction:"OWNER_TO_SITTER",status:"PUBLISHED",overall_rating:4,would_recommend:true,comment:"Care was safe and reliable.",publish_at:new Date(),published_at:new Date(),ratings:{create:[{category:"PET_CARE_QUALITY",score:4}]}}});
+ const privateReview=await prisma.review_entry.create({data:{booking_id:reviewBooking.booking_id,reviewer_user_id:20n,recipient_user_id:10n,sitter_id:1n,direction:"SITTER_TO_OWNER",status:"PUBLISHED",overall_rating:4,comment:"Owner shared accurate care notes.",publish_at:new Date(),published_at:new Date()}});
+ const retainedResponse=await prisma.review_response.create({data:{review_id:privateReview.review_id,author_user_id:10n,content:"Thank you for the thoughtful feedback.",editable_until:new Date(Date.now()+86400000)}});
+ const retainedReport=await prisma.review_report.create({data:{review_id:privateReview.review_id,response_id:retainedResponse.response_id,target:"RESPONSE",reporter_user_id:20n,reason:"OTHER",details:"Synthetic retained moderation record."}});
+ await prisma.message.create({data:{sender_id:10n,receiver_id:20n,message_text:"private phone 555-0100"}});
+ const ratingBeforeDeletion=await reviewSystem.getPublicSitterReviewData("1",{limit:50});
+ const sessionBeforeDeletion=await prisma.users.findUnique({where:{user_id:10n},select:{session_version:true}});
+ await prisma.emailVerificationToken.create({data:{userId:10n,tokenHash:"deletion-test-email-token",expiresAt:new Date(Date.now()+60000)}});
+ await prisma.passwordResetToken.create({data:{userId:10n,tokenHash:"deletion-test-reset-token",expiresAt:new Date(Date.now()+60000)}});
+ await prisma.blog_post.create({data:{author_user_id:10n,title:"Deletion test",content:"Private identifying blog content"}});
+ assert.equal(await adminUsers.deleteAdminUser(10n),true);
+ const deletedOwner=await prisma.users.findUnique({where:{user_id:10n},select:{first_name:true,last_name:true,email:true,phone_number:true,password_hash:true,account_status:true,session_version:true}});
+ assert.deepEqual({first_name:deletedOwner.first_name,last_name:deletedOwner.last_name,phone_number:deletedOwner.phone_number,account_status:deletedOwner.account_status},{first_name:"Deleted",last_name:"User",phone_number:null,account_status:"deleted"});
+ assert.equal(deletedOwner.email,"deleted-10@deleted.invalid");
+ assert.notEqual(deletedOwner.password_hash,"unused");
+ assert.equal(deletedOwner.session_version,sessionBeforeDeletion.session_version+1);
+ const scrubbedProfile=await prisma.pet_owner.findUnique({where:{owner_id:1n},select:{address:true,city:true,emergency_contact:true}});
+ assert.deepEqual(scrubbedProfile,{address:null,city:null,emergency_contact:null});
+ const scrubbedPet=await prisma.pet.findUnique({where:{pet_id:1n},select:{pet_name:true,medical_notes:true,photo:true}});
+ assert.deepEqual(scrubbedPet,{pet_name:"Deleted pet",medical_notes:null,photo:null});
+ assert.equal((await prisma.message.findFirst({where:{sender_id:10n},select:{message_text:true}})).message_text,"Message content removed after account deletion.");
+ assert.equal(await prisma.emailVerificationToken.count({where:{userId:10n}}),0);
+ assert.equal(await prisma.passwordResetToken.count({where:{userId:10n}}),0);
+ assert.equal(await prisma.blog_post.count({where:{author_user_id:10n}}),0);
+ assert.ok(await prisma.review_entry.findUnique({where:{review_id:retainedReview.review_id}}),"review record remains linked to the anonymized identity");
+ assert.equal((await prisma.review_response.findUnique({where:{response_id:retainedResponse.response_id}})).author_user_id,10n,"responses remain available for moderation history");
+ assert.equal((await prisma.review_report.findUnique({where:{report_id:retainedReport.report_id}})).reporter_user_id,20n,"moderation reports remain retained");
+ const ratingAfterDeletion=await reviewSystem.getPublicSitterReviewData("1",{limit:50});
+ assert.equal(ratingAfterDeletion.totalReviews,ratingBeforeDeletion.totalReviews);
+ assert.equal(ratingAfterDeletion.averageRating,ratingBeforeDeletion.averageRating);
+ assert.ok(ratingAfterDeletion.reviews.some((row)=>row.id===String(retainedReview.review_id)&&row.reviewer==="Deleted User"));
+ assert.equal(await adminUsers.deleteAdminUser(10n),false,"repeated deletion is idempotent");
 
 });

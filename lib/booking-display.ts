@@ -8,7 +8,7 @@ export function bookingTime(value:string|null|undefined){
  if(!value)return "Not provided";
  const date=new Date(value);return Number.isNaN(+date)?"Not provided":date.toLocaleString("en-GB",{day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit",timeZone:"Asia/Colombo"});
 }
-export const bookingMoney=(value:string)=>"Rs. "+Number(value).toLocaleString("en-LK",{minimumFractionDigits:2,maximumFractionDigits:2});
+export const bookingMoney=(value:string|number)=>"Rs. "+Number(value).toLocaleString("en-LK",{minimumFractionDigits:2,maximumFractionDigits:2});
 const noteLabels:Record<string,string>={behaviour:"Behaviour & temperament",behavior:"Behaviour & temperament",health:"Health, allergies & medication",emergency:"Emergency contact",diet:"Special diet",medication:"Medication",allergies:"Allergies",medicalConditions:"Medical conditions",additional:"Additional instructions"};
 export function bookingNotes(value:unknown):{label:string;text:string}[]{
  if(typeof value==="string"){

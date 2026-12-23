@@ -107,12 +107,7 @@ const navigationItems = [
     label: "Earnings",
     icon: EarningsIcon,
     group: "Manage",
-  },
-  {
-    href: "/admin/finance",
-    label: "Finance operations",
-    icon: EarningsIcon,
-    group: "Manage",
+    activePrefixes: ["/admin/finance"],
   },
   {
     href: "/admin/reviews",
@@ -315,7 +310,7 @@ export default function AdminShell({ admin, children }) {
   return (
     <div className={`${styles.shell} admin-shell`}>
       <OwnerSidebar
-        items={navigationItems.map((item) => ({
+        items={navigationItems.filter((item) => process.env.NEXT_PUBLIC_REVIEW_SYSTEM_ENABLED !== "false" || item.href !== "/admin/reviews").map((item) => ({
           ...item,
           ...(item.label === "Pet Marketplace" ? { badge: pendingAds } : {}),
         }))}
@@ -323,6 +318,7 @@ export default function AdminShell({ admin, children }) {
         navigationLabel="Admin navigation"
         navigationId="admin-sidebar-navigation"
         navigationName="admin"
+        scrollable={false}
         onLogout={handleLogout}
       />
       <main className={styles.mainContent}>

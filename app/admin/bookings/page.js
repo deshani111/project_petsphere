@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import AdminSelect from "../components/admin-select";
 import {
   Activity,
   CalendarDays,
@@ -159,6 +160,16 @@ export default function AdminBookingsPage() {
   const detailsDialogRef = useRef(null);
 
   useEffect(() => {
+    const reference = new URLSearchParams(window.location.search).get("search");
+    if (reference) {
+      // Initialize the booking filter from the URL after hydration.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setDraftSearch(reference);
+      setSearch(reference);
+    }
+  }, []);
+
+  useEffect(() => {
     let cancelled = false;
     let changingOutOfRangePage = false;
     const query = new URLSearchParams({
@@ -264,13 +275,6 @@ export default function AdminBookingsPage() {
     setPage(1);
   }
 
-  function countForTab(value) {
-    if (!summary) return null;
-    if (value === "all") return summary.total;
-    if (value === "active") return summary.active;
-    return summary.statuses?.[value] || 0;
-  }
-
   const hasFilters = tab !== "all" || dateFilter !== "all" || search !== "";
 
   return (
@@ -278,7 +282,6 @@ export default function AdminBookingsPage() {
       <header className={styles.pageHeading}>
         <div>
           <h1 id="bookings-title">Bookings</h1>
-          <p>Track service requests, schedules, and booking status.</p>
         </div>
         <strong>{summary ? `${summary.total.toLocaleString()} total` : "Loading bookings"}</strong>
       </header>
@@ -304,36 +307,34 @@ export default function AdminBookingsPage() {
 
       <form className={styles.searchToolbar} onSubmit={submitSearch}>
         <label className={styles.searchField}>
-          <Search size={17} aria-hidden="true" />
           <input
             aria-label="Search bookings by reference, pet, owner, sitter, or service"
             value={draftSearch}
             onChange={(event) => setDraftSearch(event.target.value)}
-            placeholder="Search reference, pet, owner, sitter, or service..."
+            placeholder="Search"
           />
         </label>
-        <button className={styles.searchButton} type="submit">
-          <Search size={15} aria-hidden="true" />
-          Search
+        <button className={styles.searchButton} type="submit" aria-label="Search bookings" title="Search">
+          <Search size={18} aria-hidden="true" />
         </button>
         <label className={styles.dateFilter}>
-          <CalendarDays size={16} aria-hidden="true" />
-          <span>Date range</span>
-          <select
+          <AdminSelect
             value={dateFilter}
-            onChange={(event) => {
+            onValueChange={(value) => {
               setLoading(true);
               setError("");
               setPage(1);
-              setDateFilter(event.target.value);
+              setDateFilter(value);
             }}
             aria-label="Filter bookings by start date"
-          >
-            <option value="all">All dates</option>
-            <option value="today">Today</option>
-            <option value="week">This week</option>
-            <option value="month">This month</option>
-          </select>
+            variant="bookingDate"
+            options={[
+              { value: "all", label: "All dates" },
+              { value: "today", label: "Today" },
+              { value: "week", label: "This week" },
+              { value: "month", label: "This month" },
+            ]}
+          />
         </label>
       </form>
 
@@ -354,27 +355,12 @@ export default function AdminBookingsPage() {
               }}
             >
               {label}
-              {countForTab(value) !== null && (
-                <span className={styles.tabCount}>{countForTab(value).toLocaleString()}</span>
-              )}
             </button>
           ))}
         </div>
-        {hasFilters && (
-          <button className={styles.clearButton} type="button" onClick={clearFilters}>
-            Clear filters
-          </button>
-        )}
       </div>
 
-      <article className={styles.tableCard} aria-labelledby="booking-list-title">
-        <div className={styles.tableHeading}>
-          <div>
-            <h2 id="booking-list-title">Booking directory</h2>
-            <span>{loading ? "Loading bookings..." : `${total.toLocaleString()} matching bookings`}</span>
-          </div>
-          <span className={styles.tableHint}>Most recent first</span>
-        </div>
+      <article className={styles.tableCard} aria-label="Booking directory">
         <div className={styles.tableWrap} role="region" aria-label="Bookings" aria-busy={loading}>
           {loading ? (
             <div className={styles.statePanel} role="status">

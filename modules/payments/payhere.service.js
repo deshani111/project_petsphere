@@ -3,7 +3,7 @@ import {prisma} from '../../lib/prisma';
 import {BookingError,identifier,cents,money} from '../bookings/booking-rules.mjs';
 import {bookingInclude,formatBooking} from '../bookings/booking.service';
 import {checkoutHash,verifySignature,nextPaymentStatus,sandboxEndpoint} from './payhere-rules.mjs';
-import {recordEarning} from '../finance/finance.service';
+import { flagPayoutsForEarnings, recordEarning } from '../finance/finance.service';
 export function config(){
  const {PAYHERE_MERCHANT_ID:merchant,PAYHERE_MERCHANT_SECRET:secret,APP_BASE_URL:base,PAYHERE_NOTIFY_BASE_URL:notify}=process.env;
  if(process.env.PAYHERE_SANDBOX!=='true')throw new BookingError('PayHere Sandbox must be enabled: set PAYHERE_SANDBOX=true.',503);
@@ -14,7 +14,8 @@ export function config(){
  return {merchant,secret,base:base.replace(/\/$/,''),notify:notify.replace(/\/$/,'')};
 }
 export async function initiate(ownerId,input){
- const cfg=config(),id=identifier(input.bookingId);
+ const started=Date.now(),cfg=config(),id=identifier(input.bookingId);
+ console.info('[payhere] initiation started', { bookingId: String(id) });
  return prisma.$transaction(async tx=>{
   await tx.$queryRaw`SELECT booking_id FROM booking WHERE booking_id=${id} FOR UPDATE`;
   const row=await tx.booking.findFirst({where:{booking_id:id,owner_id:ownerId},include:{...bookingInclude,pet_owner:{select:{address:true,city:true,users:{select:{first_name:true,last_name:true,email:true,phone_number:true}}}}}});
@@ -33,7 +34,7 @@ export async function initiate(ownerId,input){
   await tx.payment.update({where:{payment_id:payment.payment_id},data:{customer}});
   const order=payment.gateway_order_id;
   return {action:sandboxEndpoint,fields:{merchant_id:cfg.merchant,order_id:order,items:'PetSphere booking #'+id,amount,currency:'LKR',hash:checkoutHash(cfg.merchant,order,amount,cfg.secret),return_url:cfg.base+'/owner/payments/result?order='+order,cancel_url:cfg.base+'/owner/payments/result?cancelled=1&order='+order,notify_url:cfg.notify+'/api/payments/payhere/notify',...customer}};
- },{timeout:20000});
+ },{maxWait:5000,timeout:10000}).finally(()=>console.info('[payhere] initiation finished', { bookingId: String(id), elapsedMs: Date.now()-started }));
 }
 export async function notify(fields){
  const cfg=config();
@@ -63,6 +64,7 @@ export async function notify(fields){
    if(earning){
     await tx.sitter_earning.update({where:{earning_id:earning.earning_id},data:{earning_adjustment:earning.sitter_amount,status:earning.status==='PAID'?'PAID':'REVERSED'}});
     await tx.finance_audit.create({data:{action:'PAYMENT_CHARGEBACK',entity_type:'sitter_earning',entity_id:earning.earning_id,details:{paymentId:String(payment.payment_id)}}});
+   await flagPayoutsForEarnings(tx,null,[earning.earning_id],'A payment chargeback affects an allocated earning.');
    }
    const admins=await tx.admin.findMany({select:{user_id:true}});
    if(admins.length)await tx.notification.createMany({data:admins.map(row=>({user_id:row.user_id,type:'chargeback',message:'PayHere chargeback reported for booking #'+payment.booking_id,link:'/admin/finance'}))});

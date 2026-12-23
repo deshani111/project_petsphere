@@ -15,5 +15,5 @@ export default async function AdminDashboardPage() {
     initialError = "Dashboard data could not be loaded.";
   }
 
-  return <AdminDashboardClient previewData={previewData} initialError={initialError} />;
+  return <AdminDashboardClient previewData={previewData} previewUpdatedAt={previewData ? new Date().toISOString() : null} initialError={initialError} />;
 }

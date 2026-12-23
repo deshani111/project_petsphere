@@ -133,14 +133,16 @@
 
 .searchField {
   display: flex;
+  width: 100%;
+  max-width: 240px;
   min-width: 0;
-  min-height: 42px;
-  flex: 1;
+  min-height: 46px;
+  flex: 1 1 240px;
   align-items: center;
   gap: 10px;
-  padding: 0 12px;
-  border: 1px solid #e8d9d7;
-  border-radius: 6px;
+  padding: 0 14px;
+  border: 1px solid #ead4d1;
+  border-radius: 14px;
   background: #fff;
   color: #8a7775;
   transition: border-color 140ms ease, box-shadow 140ms ease;
@@ -159,7 +161,8 @@
   background: transparent;
   color: #463a39;
   font: inherit;
-  font-size: 13px;
+  font-size: 16px;
+  font-weight: 650;
 }
 
 .searchField input::placeholder {
@@ -168,13 +171,16 @@
 
 .searchButton {
   display: inline-flex;
-  min-height: 42px;
+  width: 46px;
+  min-width: 46px;
+  height: 46px;
+  min-height: 46px;
   align-items: center;
   justify-content: center;
   gap: 7px;
-  padding: 0 14px;
+  padding: 0;
   border: 1px solid transparent;
-  border-radius: 6px;
+  border-radius: 14px;
   background: var(--burgundy);
   color: #fff;
   font: inherit;
@@ -182,6 +188,7 @@
   font-weight: 700;
   white-space: nowrap;
   cursor: pointer;
+  box-shadow: 0 6px 14px rgb(173 63 66 / 20%);
   transition: background-color 140ms ease, transform 140ms ease;
 }
 
@@ -202,46 +209,47 @@
 .tabs {
   display: flex;
   min-width: 0;
-  gap: 5px;
+  gap: 4px;
   overflow-x: auto;
   padding: 4px;
-  border: 1px solid #f0e3e1;
-  border-radius: 8px;
-  background: #fff;
+  border: 1px solid #ead4d1;
+  border-radius: 14px;
+  background: #fffaf9;
+  box-shadow: 0 5px 14px rgb(100 55 52 / 6%);
   scrollbar-width: thin;
 }
 
 .tabs button {
   min-height: 36px;
   flex: 0 0 auto;
-  padding: 0 13px;
+  padding: 0 12px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 14px;
   background: #fff8f7;
   color: #685958;
   font: inherit;
   font-size: 12px;
-  font-weight: 650;
+  font-weight: 700;
   white-space: nowrap;
   cursor: pointer;
   transition: background-color 140ms ease, color 140ms ease;
 }
 
 .tabs button:hover:not(.activeTab) {
-  background: #f8eeec;
+  background: #fae7e5;
   color: #96383d;
 }
 
 .tabs .activeTab {
   background: var(--burgundy);
   color: #fff;
-  box-shadow: 0 2px 5px rgb(107 39 42 / 16%);
+  box-shadow: 0 5px 12px rgb(107 39 42 / 20%);
 }
 
 .tabCount {
   display: inline-grid;
-  min-width: 20px;
-  height: 20px;
+  min-width: 22px;
+  height: 22px;
   place-items: center;
   margin-left: 5px;
   border-radius: 999px;
@@ -270,31 +278,33 @@
 
 .dateFilter {
   display: flex;
-  min-height: 42px;
+  min-height: 0;
   flex: 0 0 auto;
   align-items: center;
-  gap: 8px;
-  padding: 0 11px;
-  border: 1px solid #eadbd9;
-  border-radius: 6px;
-  background: #fff;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   color: var(--burgundy);
 }
 
 .dateFilter > span {
   color: #746260;
-  font-size: 12px;
-  font-weight: 650;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .08em;
 }
 
 .dateFilter select {
-  max-width: 125px;
+  max-width: 108px;
   border: 0;
   outline: 0;
   background: transparent;
   color: #514544;
   font: inherit;
   font-size: 12px;
+  font-weight: 700;
   cursor: pointer;
 }
 
@@ -303,13 +313,30 @@
   overflow: hidden;
 }
 
+.toolbar:has(+ .tableCard) {
+  margin-bottom: 0;
+  padding: 8px 12px;
+  border-bottom: 0;
+  border-radius: 8px 8px 0 0;
+}
+
+.toolbar:has(+ .tableCard) + .tableCard {
+  margin-top: 0;
+  border-top: 0;
+  border-radius: 0 0 8px 8px;
+}
+
+.toolbar:has(+ .tableCard) + .tableCard .tableWrap {
+  padding-top: 8px;
+}
+
 .tableHeading {
   display: flex;
-  min-height: 70px;
+  min-height: 58px;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 13px 20px;
+  padding: 10px 20px;
   border-bottom: 1px solid #eadbd9;
 }
 
@@ -748,19 +775,21 @@
 }
 
 .modal {
-  width: min(600px, 100%);
-  border: 1px solid #eee2e0;
-  border-radius: 14px;
+  width: min(560px, 100%);
+  border: 1px solid #ead4d1;
+  border-radius: 20px !important;
+  overflow: hidden;
   background: #fff;
-  box-shadow: 0 24px 80px rgb(41 28 27 / 26%);
+  box-shadow: 0 28px 90px rgb(41 28 27 / 30%);
 }
 
 .modalHeader {
   display: flex;
   align-items: center;
-  gap: 13px;
-  padding: 21px 24px;
+  gap: 12px;
+  padding: 18px 20px;
   border-bottom: 1px solid #f0e7e5;
+  background: linear-gradient(135deg, #fff 0%, #fff8f7 100%);
 }
 
 .modalHeader > div {
@@ -782,7 +811,7 @@
   height: 42px;
   place-items: center;
   border: 1px solid #f0ddda;
-  border-radius: 12px;
+  border-radius: 14px;
   background: #fff4f2;
   color: var(--burgundy);
 }
@@ -790,19 +819,21 @@
 .modal h2 {
   margin: 3px 0 0;
   color: var(--ink);
+  font-size: 21px;
+  letter-spacing: -.03em;
 }
 
 .modalClose {
   display: grid;
-  width: 36px;
-  height: 36px;
-  flex: 0 0 36px;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
   place-items: center;
   margin: 0 !important;
   border: 1px solid transparent !important;
-  border-radius: 7px !important;
+  border-radius: 50% !important;
   padding: 0 !important;
-  background: transparent !important;
+  background: #fff4f2 !important;
   color: #756967 !important;
 }
 
@@ -815,15 +846,17 @@
 .detailsGrid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1px;
+  gap: 8px;
   margin: 0;
-  padding: 8px 24px;
+  padding: 14px 20px 8px;
 }
 
 .detailsGrid > div {
   min-width: 0;
-  padding: 12px 10px;
-  border-bottom: 1px solid #f3eae8;
+  padding: 11px;
+  border: 1px solid #f0e3e0;
+  border-radius: 12px;
+  background: #fffdfc;
 }
 
 .detailsGrid dt {
@@ -852,9 +885,10 @@
 }
 
 .notes {
-  margin: 4px 24px 0;
-  border-radius: 7px;
-  padding: 12px 14px;
+  margin: 6px 20px 0;
+  border: 1px solid #f0dfdc;
+  border-radius: 12px;
+  padding: 11px 13px;
   background: #fff8f7;
   color: #5e504e;
   font-size: 12px;
@@ -873,21 +907,22 @@
 .modalActions {
   display: flex;
   justify-content: flex-end;
-  padding: 16px 24px 20px;
+  padding: 14px 20px 20px;
 }
 
 .modalActions button,
 .statePanel button {
-  min-height: 40px;
-  border: 0;
-  border-radius: 6px;
-  padding: 0 15px;
+  min-height: 46px;
+  border: 1px solid var(--burgundy);
+  border-radius: 14px;
+  padding: 0 20px;
   background: var(--burgundy);
   color: #fff;
   font: inherit;
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
+  box-shadow: 0 5px 12px rgb(173 63 66 / 18%);
 }
 
 .modalActions button:hover,
@@ -928,6 +963,7 @@
   }
 
   .searchField {
+    max-width: none;
     flex-basis: 300px;
   }
 
@@ -1091,12 +1127,14 @@
   }
 
   .searchButton {
-    width: 100%;
+    width: 46px;
     min-height: 40px;
+    padding: 0;
   }
 
   .dateFilter {
     width: 100%;
+    margin-left: 0;
     justify-content: flex-start;
   }
 
@@ -1173,4 +1211,8 @@
     animation-duration: 0.01ms;
     animation-iteration-count: 1;
   }
+}
+
+.statCard strong {
+  font-family: var(--ps-font-display);
 }

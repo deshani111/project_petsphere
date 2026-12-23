@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { Check, ChevronRight, CircleX, Clock3, LayoutList, Search, X } from "lucide-react";
 import AdminSelect from "../components/admin-select";
 import styles from "./page.module.css";
@@ -24,19 +25,26 @@ export default function AdminPetMarketplacePage() {
   const visibleAds = useMemo(() => { const query = search.trim().toLowerCase(); const filtered = query ? ads.filter((ad) => `${ad.title} ${ad.seller} ${ad.description}`.toLowerCase().includes(query)) : ads; return [...filtered].sort((a, b) => sort === "oldest" ? new Date(a.createdAt) - new Date(b.createdAt) : sort === "title" ? a.title.localeCompare(b.title) : new Date(b.createdAt) - new Date(a.createdAt)); }, [ads, search, sort]);
   const counts = useMemo(() => ({ total: ads.length, approved: ads.filter((ad) => ad.status === "approved").length, pending: ads.filter((ad) => ad.status === "pending").length, rejected: ads.filter((ad) => ad.status === "rejected").length }), [ads]);
   const activeFilter = search || sort !== "newest";
+  useEffect(() => {
+    document.body.classList.toggle("marketplace-modal-open", Boolean(modal));
+    return () => document.body.classList.remove("marketplace-modal-open");
+  }, [modal]);
   return <section className={styles.page}>
-    <header className={styles.header}><div><h1>Posted ads</h1><p>A complete view of marketplace activity and listing quality.</p></div></header>
+    <header className={styles.header}><div><h1>Posted ads</h1></div></header>
     <section className={styles.overview} aria-label="Advertisement summary"><div className={styles.overviewIntro}><span className={styles.overviewIcon}><LayoutList size={19} /></span><div><strong>{counts.total}</strong><small>Total ads</small></div></div><div className={styles.metric}><span className={styles.metricIcon}><Check size={16} /></span><div><strong>{counts.approved}</strong><small>Approved</small></div></div><div className={styles.metric}><span className={`${styles.metricIcon} ${styles.amberIcon}`}><Clock3 size={16} /></span><div><strong>{counts.pending}</strong><small>Awaiting review</small></div></div><div className={styles.metric}><span className={`${styles.metricIcon} ${styles.redIcon}`}><CircleX size={16} /></span><div><strong>{counts.rejected}</strong><small>Rejected</small></div></div></section>
     <section className={styles.workspace} aria-label="Posted advertisements">
       <div className={styles.controlBar}>
-        <label className={styles.searchField}><Search size={17} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search a listing, seller, or description" />{search && <button type="button" aria-label="Clear search" onClick={() => setSearch("")}><X size={14} /></button>}</label>
+         <div className={styles.searchGroup}>
+           <label className={styles.searchField}><input aria-label="Search listings" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search" />{search && <button type="button" aria-label="Clear search" onClick={() => setSearch("")}><X size={14} /></button>}</label>
+           <button className={styles.searchButton} type="button" aria-label="Search listings" title="Search"><Search size={18} aria-hidden="true" /></button>
+         </div>
         <div className={styles.controlActions}>
-          <AdminSelect value={sort} options={sortOptions} onValueChange={setSort} ariaLabel="Sort listings" prefix="Sort by" compact />
+           <AdminSelect value={sort} options={sortOptions} onValueChange={setSort} ariaLabel="Sort listings" prefix="Sort by" compact variant="marketplaceSort" />
           {activeFilter && <button className={styles.resetButton} type="button" onClick={() => { setSearch(""); setSort("newest"); }}>Reset filters</button>}
           <Link href="/admin/marketplace/pending" className={styles.pendingLink}><Clock3 size={15} />Pending Ads{counts.pending > 0 && <b>{counts.pending}</b>}</Link>
         </div>
       </div>
-      <div className={styles.tabs} role="tablist" aria-label="Advertisement status">{tabs.map(([value, label]) => <button key={value} type="button" role="tab" aria-selected={tab === value} className={tab === value ? styles.activeTab : undefined} onClick={() => { if (value !== tab) { setLoading(true); setError(""); setTab(value); } }}>{label}{value !== "all" && <span>{counts[value]}</span>}</button>)}</div>
+      <div className={styles.tabs} role="tablist" aria-label="Advertisement status">{tabs.map(([value, label]) => <button key={value} type="button" role="tab" aria-selected={tab === value} className={tab === value ? styles.activeTab : undefined} onClick={() => { if (value !== tab) { setLoading(true); setError(""); setTab(value); } }}>{label}</button>)}</div>
       {loading && <div className={styles.state}><strong>Loading listings…</strong><span>Fetching the latest marketplace activity.</span></div>}
       {error && <div className={styles.state} role="alert"><strong>{error}</strong><button type="button" onClick={loadAds}>Try again</button></div>}
       {!loading && !error && <>
@@ -59,6 +67,6 @@ export default function AdminPetMarketplacePage() {
         </div>}
         {!visibleAds.length && <div className={styles.empty}><span className={styles.emptyIcon}><Search size={20} /></span><strong>{search ? "No listings match that search" : "No advertisements found"}</strong><span>{search ? "Try another seller or listing title." : "There are no ads in this category yet."}</span>{search && <button type="button" onClick={() => setSearch("")}>Clear search</button>}</div>}
       </>}</section>
-    {modal && <div className={styles.modalBackdrop} onClick={() => setModal(null)}><section className={styles.modal} role="dialog" aria-modal="true" aria-labelledby="ad-modal-title" onClick={(event) => event.stopPropagation()}><button className={styles.closeButton} type="button" onClick={() => setModal(null)} aria-label="Close details"><X size={18} /></button><img src={modal.image || "/marketplace-cooper.webp"} alt="" /><div className={styles.modalBody}><StatusPill status={modal.status} /><h2 id="ad-modal-title">{modal.title}</h2><p>{modal.description}</p><div className={styles.modalMeta}><span><b>Seller</b>{modal.seller}</span><span><b>Listed on</b>{formatDate(modal.createdAt)}</span><span><b>Asking price</b>{formatPrice(modal.price)}</span></div>{modal.rejectionReason && <div className={styles.reason}><b>Rejection reason</b>{modal.rejectionReason}</div>}<button className={styles.modalClose} type="button" onClick={() => setModal(null)}>Close details</button></div></section></div>}
+    {modal && createPortal(<div className={styles.modalBackdrop} onClick={() => setModal(null)}><section className={styles.modal} role="dialog" aria-modal="true" aria-labelledby="ad-modal-title" onClick={(event) => event.stopPropagation()}><button className={styles.closeButton} type="button" onClick={() => setModal(null)} aria-label="Close details"><X size={18} /></button><img src={modal.image || "/marketplace-cooper.webp"} alt="" /><div className={styles.modalBody}><StatusPill status={modal.status} /><h2 id="ad-modal-title">{modal.title}</h2><p>{modal.description}</p><div className={styles.modalMeta}><span><b>Seller</b>{modal.seller}</span><span><b>Listed on</b>{formatDate(modal.createdAt)}</span><span><b>Asking price</b>{formatPrice(modal.price)}</span></div>{modal.rejectionReason && <div className={styles.reason}><b>Rejection reason</b>{modal.rejectionReason}</div>}<button className={styles.modalClose} type="button" onClick={() => setModal(null)}>Close details</button></div></section></div>, document.body)}
   </section>;
 }

@@ -43,3 +43,10 @@ export async function saveProfileImage({ sitterId, file }) {
 
   return `/uploads/sitters/${prefix}${extension}`;
 }
+
+export async function deleteProfileImages(sitterId) {
+  const directory = path.join(process.cwd(), "public", "uploads", "sitters");
+  const prefix = `sitter_${sitterId}_profile.`;
+  const existingFiles = await readdir(directory).catch(() => []);
+  await Promise.all(existingFiles.filter((name) => name.startsWith(prefix)).map((name) => rm(path.join(directory, name), { force: true })));
+}
